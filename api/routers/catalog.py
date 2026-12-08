@@ -324,3 +324,120 @@ def catalog_optimizar(body: dict):
             dia=body.get("dia_semana", ""), tarjetas_sel=body.get("tarjetas_seleccionadas", {}),
             cadenas_filter=body.get("cadenas", []),
         )
+
+
+# --- Tour de compras ---------------------------------------------------------------------
+
+def _norm_day(d: str) -> str:
+    from api.voice_parser import normalize
+    d = normalize(d or "")
+    return d[:-1] if d.endswith("s") and d not in ("lunes", "martes", "miercoles", "jueves", "viernes") else d
+
+
+def _own_promos_for(promos: list[dict], cadena: str, dia: str) -> list[tuple]:
+    """Promos cargadas por el usuario en la app: {medio, cadenas, dias, pct, tope}."""
+    from api.voice_parser import normalize
+    out = []
+    for p in promos or []:
+        try:
+            pct = float(p.get("pct") or 0)
+        except (TypeError, ValueError):
+            continue
+        if pct <= 0 or pct > 100:
+            continue
+        cadenas = [normalize(c) for c in p.get("cadenas") or []]
+        if cadenas and normalize(cadena) not in cadenas:
+            continue
+        dias = [_norm_day(d) for d in p.get("dias") or []]
+        if dias and dia and _norm_day(dia) not in dias:
+            continue
+        tope = p.get("tope")
+        out.append((str(p.get("medio") or "Mi promo"), None, pct, None, float(tope) if tope else None))
+    return out
+
+
+class _NoRealtimeLookup(_DbLookup):
+    def realtime(self, cadena, nombre):
+        return None
+
+
+@router.post("/catalog/tour")
+def catalog_tour(body: dict):
+    """Reparte la lista entre varios supers para aprovechar los topes de descuento.
+    Ver api/tour.py. Body: productos [{key, producto_id, nombre, cantidad, unidad}], dia_semana,
+    medios_pago_ids, tarjetas_seleccionadas, promos_propias, cadenas, excluidas, fijados,
+    max_supers, ahorro_minimo_por_super."""
+    from api.optimizer import _pick_for_chain, card_ok, promo_applies, units_needed
+    from api.tour import Offer, plan_tour
+
+    if not db.enabled():
+        raise HTTPException(503, "DB not configured")
+    productos = body.get("productos") or []
+    if not productos:
+        raise HTTPException(400, "La lista está vacía")
+    if len(productos) > 80:
+        raise HTTPException(400, "La lista es demasiado larga (máximo 80 productos)")
+    for i, p in enumerate(productos):
+        p.setdefault("key", str(i))
+    dia = body.get("dia_semana", "")
+    medios_ids = body.get("medios_pago_ids") or []
+    tarjetas_sel = body.get("tarjetas_seleccionadas") or {}
+    allowed = set(body.get("cadenas") or [])
+
+    with db.cursor() as cur:
+        cur.execute("SELECT DISTINCT cadena FROM vtex_productos")
+        cadenas = sorted(r[0] for r in cur.fetchall() if r[0] and (not allowed or r[0] in allowed))
+        db_promos = []
+        if medios_ids:  # sin medios elegidos solo cuentan las promos propias
+            cur.execute("SELECT cadena,banco,tarjeta,descuento_pct,dia_semana,tope_reintegro,medio_pago_id "
+                        "FROM promos_bancarias WHERE medio_pago_id IN %s", (tuple(medios_ids),))
+            db_promos = cur.fetchall()
+        lookup = _NoRealtimeLookup(cur)
+        offers: dict = {p["key"]: {} for p in productos}
+        missing = []
+        for p in productos:
+            for c in cadenas:
+                pick = _pick_for_chain(c, p, lookup)
+                if pick:
+                    offers[p["key"]][c] = Offer(pick["nombre"], pick["marca"], float(pick["precio"]),
+                                                float(pick["cantidad"]))
+                elif (p.get("producto_id") in (None, "", "cualquier_marca")
+                      and c in VTEX_REALTIME_STORES and (p.get("nombre") or "").strip()):
+                    missing.append((p, c))
+
+    # Lo que no esta en la base se busca en vivo, en paralelo y con tiempo limite
+    if missing:
+        futures = {_executor.submit(_DbLookup(None).realtime, c, p["nombre"]): (p, c) for p, c in missing[:40]}
+        for fut, (p, c) in futures.items():
+            try:
+                rt = fut.result(timeout=12)
+            except Exception:
+                rt = None
+            if rt:
+                qty = units_needed(rt[0], p.get("cantidad", 1) or 1, p.get("unidad") or "")
+                offers[p["key"]][c] = Offer(rt[0], rt[1], float(rt[2]), float(qty))
+
+    own = body.get("promos_propias") or []
+    promos_by_chain = {}
+    for c in cadenas:
+        lst = [(r[1], r[2], r[3], r[4], r[5]) for r in db_promos
+               if r[0] == c and promo_applies(r[4], dia) and card_ok(r[2], r[6], tarjetas_sel)]
+        lst += _own_promos_for(own, c, dia)
+        if lst:
+            promos_by_chain[c] = lst
+
+    try:
+        max_supers = int(body.get("max_supers") or 3)
+        ahorro_min = float(body.get("ahorro_minimo_por_super") if body.get("ahorro_minimo_por_super") is not None
+                           else 2000)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Parámetros inválidos")
+    items = [{"key": p["key"], "nombre": p.get("nombre", "")} for p in productos]
+    result = plan_tour(items, offers, promos_by_chain, max_stores=max(1, min(max_supers, 6)),
+                       min_saving_per_store=max(0.0, ahorro_min),
+                       pinned=body.get("fijados") or {}, excluded=body.get("excluidas") or [])
+    result["dia"] = dia
+    result["cadenasConsideradas"] = cadenas
+    result["promosAplicadas"] = {c: [{"medio": p[0], "tarjeta": p[1], "pct": p[2], "tope": p[4]} for p in lst]
+                                 for c, lst in promos_by_chain.items()}
+    return result
