@@ -365,7 +365,7 @@ class _NoRealtimeLookup(_DbLookup):
 def catalog_tour(body: dict):
     """Reparte la lista entre varios supers para aprovechar los topes de descuento.
     Ver api/tour.py. Body: productos [{key, producto_id, nombre, cantidad, unidad}], dia_semana,
-    medios_pago_ids, tarjetas_seleccionadas, promos_propias, cadenas, excluidas, fijados,
+    medios_pago_ids, tarjetas_seleccionadas, promos_ids, promos_propias, cadenas, excluidas, fijados,
     max_supers, ahorro_minimo_por_super."""
     from api.optimizer import _pick_for_chain, card_ok, promo_applies, units_needed
     from api.tour import Offer, plan_tour
@@ -388,9 +388,19 @@ def catalog_tour(body: dict):
         cur.execute("SELECT DISTINCT cadena FROM vtex_productos")
         cadenas = sorted(r[0] for r in cur.fetchall() if r[0] and (not allowed or r[0] in allowed))
         db_promos = []
-        if medios_ids:  # sin medios elegidos solo cuentan las promos propias
+        # Promos de la base que cuentan: las de los medios de pago elegidos y las que el usuario
+        # marco como "La tengo" (promos_ids). Sin ninguna de las dos, solo cuentan las propias.
+        promo_ids = [int(i) for i in (body.get("promos_ids") or []) if str(i).isdigit()]
+        conds, params = [], []
+        if medios_ids:
+            conds.append("medio_pago_id IN %s")
+            params.append(tuple(medios_ids))
+        if promo_ids:
+            conds.append("id IN %s")
+            params.append(tuple(promo_ids))
+        if conds:
             cur.execute("SELECT cadena,banco,tarjeta,descuento_pct,dia_semana,tope_reintegro,medio_pago_id "
-                        "FROM promos_bancarias WHERE medio_pago_id IN %s", (tuple(medios_ids),))
+                        "FROM promos_bancarias WHERE " + " OR ".join(conds), params)
             db_promos = cur.fetchall()
         lookup = _NoRealtimeLookup(cur)
         offers: dict = {p["key"]: {} for p in productos}

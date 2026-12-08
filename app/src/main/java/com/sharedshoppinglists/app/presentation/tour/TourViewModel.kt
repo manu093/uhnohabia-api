@@ -7,7 +7,12 @@ import com.sharedshoppinglists.app.data.local.OwnPromosStore
 import com.sharedshoppinglists.app.data.local.PaymentMethodsStore
 import com.sharedshoppinglists.app.data.remote.SepaCatalogClient
 import com.sharedshoppinglists.app.data.remote.TourApiClient
+import com.sharedshoppinglists.app.data.remote.PromoBancaria
+import com.sharedshoppinglists.app.domain.model.ChainPromos
+import com.sharedshoppinglists.app.domain.model.DayPromo
 import com.sharedshoppinglists.app.domain.model.OpcionProducto
+import com.sharedshoppinglists.app.presentation.manualcomparator.getActivePromoIds
+import com.sharedshoppinglists.app.presentation.manualcomparator.saveActivePromoIds
 import com.sharedshoppinglists.app.domain.model.OwnPromo
 import com.sharedshoppinglists.app.domain.model.TourItem
 import com.sharedshoppinglists.app.domain.model.TourRequest
@@ -41,9 +46,24 @@ data class TourUiState(
     val result: TourResult? = null,
     val loading: Boolean = false,
     val error: String? = null,
+    val dbPromos: List<PromoBancaria> = emptyList(),   // promos bancarias del sistema
+    val activeDbIds: Set<String> = emptySet(),          // marcadas como "La tengo"
+    val selectedChains: Set<String>? = null,            // null = los supers con promo activa
+    val includeNoPromo: Boolean = true,                 // sumar supers sin promo si convienen
 ) {
     val activeItems get() = items.filter { it.key !in removed }
     val promosToday get() = promos.filter { it.appliesOn(dia) }
+    val allChains get() = (cadenas + result?.cadenasConsideradas.orEmpty() + dbPromos.map { it.cadena }).distinct().sorted()
+    val chainPromos get() = TourViewModel.chainPromos(dia, promos, dbPromos, activeDbIds, allChains)
+    val chosenChains: Set<String> get() = selectedChains ?: chainPromos.filter { it.tieneActiva }.map { it.cadena }.toSet()
+
+    /** Supers que no entran al tour: los que sacaste, los que tienen promo y no elegiste,
+     *  y (si no queres supers sin promo) todos los que no elegiste. */
+    val excludedForRequest: Set<String> get() {
+        val conPromo = chainPromos.filter { it.tieneActiva }.map { it.cadena }.toSet()
+        val noElegidos = allChains.filter { it !in chosenChains }.toSet()
+        return excluded + (noElegidos intersect conPromo) + (if (includeNoPromo) emptySet() else noElegidos)
+    }
 }
 
 @HiltViewModel
@@ -54,7 +74,10 @@ class TourViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(TourUiState(promos = OwnPromosStore.load(context)))
+    private val _state = MutableStateFlow(TourUiState(
+        promos = OwnPromosStore.load(context),
+        activeDbIds = getActivePromoIds(context),
+    ))
     val state: StateFlow<TourUiState> = _state.asStateFlow()
     private var job: Job? = null
     private var loadedListId: String? = null
@@ -71,6 +94,7 @@ class TourViewModel @Inject constructor(
             _state.update { it.copy(items = items) }
             recompute()
             runCatching { catalog.getCadenas() }.getOrNull()?.let { c -> _state.update { it.copy(cadenas = c) } }
+            runCatching { catalog.getPromos() }.getOrNull()?.let { p -> _state.update { it.copy(dbPromos = p) } }
         }
     }
 
@@ -91,8 +115,9 @@ class TourViewModel @Inject constructor(
                     mediosPagoIds = PaymentMethodsStore.getSelectedIds(context).toList(),
                     tarjetasSeleccionadas = PaymentMethodsStore.getCardSelections(context).mapKeys { it.key.toString() },
                     promosPropias = s.promos,
+                    promosIds = s.activeDbIds.mapNotNull { it.toIntOrNull() },
                     cadenas = chainPrefs.getStringSet("selected_chains", null)?.toList() ?: emptyList(),
-                    excluidas = s.excluded,
+                    excluidas = s.excludedForRequest,
                     fijados = s.pinned.filterKeys { it !in s.removed },
                     maxSupers = s.maxSupers,
                     ahorroMinimoPorSuper = 2000.0,
@@ -108,19 +133,47 @@ class TourViewModel @Inject constructor(
     }
 
     // --- Ajustes generales ---
-    fun setDay(dia: String) { _state.update { it.copy(dia = dia) }; recompute() }
-    fun setMaxSupers(n: Int) { _state.update { it.copy(maxSupers = n.coerceIn(1, 6)) }; recompute() }
-    fun excludeChain(c: String) {
-        _state.update { s -> s.copy(excluded = s.excluded + c, pinned = s.pinned.filterValues { it != c }) }
+    // Al cambiar de dia cambian las promos: la eleccion de supers vuelve a "los que tienen promo"
+    fun setDay(dia: String) { _state.update { it.copy(dia = dia, selectedChains = null) }; recompute() }
+
+    fun toggleChain(cadena: String) {
+        _state.update { s ->
+            val cur = s.chosenChains
+            s.copy(selectedChains = if (cadena in cur) cur - cadena else cur + cadena,
+                excluded = s.excluded - cadena)
+        }
         recompute()
     }
-    fun includeChain(c: String) { _state.update { it.copy(excluded = it.excluded - c) }; recompute() }
+
+    fun setIncludeNoPromo(v: Boolean) { _state.update { it.copy(includeNoPromo = v) }; recompute() }
+
+    /** "La tengo" en una promo bancaria del sistema (se guarda igual que en Mis descuentos bancarios). */
+    fun toggleDbPromo(id: Int) {
+        val key = id.toString()
+        val ids = _state.value.activeDbIds.let { if (key in it) it - key else it + key }
+        saveActivePromoIds(context, ids)
+        _state.update { it.copy(activeDbIds = ids) }
+        recompute()
+    }
+    fun setMaxSupers(n: Int) { _state.update { it.copy(maxSupers = n.coerceIn(1, 6)) }; recompute() }
+    fun excludeChain(c: String) {
+        _state.update { s ->
+            s.copy(excluded = s.excluded + c, pinned = s.pinned.filterValues { it != c },
+                selectedChains = s.chosenChains - c)
+        }
+        recompute()
+    }
+    fun includeChain(c: String) {
+        _state.update { s -> s.copy(excluded = s.excluded - c, selectedChains = s.chosenChains + c) }
+        recompute()
+    }
 
     // --- Ajustes por producto ---
     fun pin(key: String, cadena: String?) {
         _state.update { s ->
             s.copy(pinned = if (cadena == null) s.pinned - key else s.pinned + (key to cadena),
-                excluded = if (cadena == null) s.excluded else s.excluded - cadena)
+                excluded = if (cadena == null) s.excluded else s.excluded - cadena,
+                selectedChains = if (cadena != null && cadena !in s.chosenChains) s.chosenChains + cadena else s.selectedChains)
         }
         recompute()
     }
@@ -178,6 +231,30 @@ class TourViewModel @Inject constructor(
     }
 
     companion object {
+        /** Supers con alguna promo el dia elegido (propias + del sistema), los activos primero. */
+        fun chainPromos(
+            dia: String, own: List<OwnPromo>, db: List<PromoBancaria>, activeDbIds: Set<String>, allChains: List<String>,
+        ): List<ChainPromos> {
+            val map = linkedMapOf<String, MutableList<DayPromo>>()
+            fun key(c: String) = allChains.firstOrNull { it.equals(c, ignoreCase = true) } ?: c
+            own.filter { it.appliesOn(dia) }.forEach { p ->
+                val chains = p.cadenas.ifEmpty { allChains }
+                chains.forEach { c ->
+                    map.getOrPut(key(c)) { mutableListOf() }
+                        .add(DayPromo("own:${p.id}", p.medio, p.pct, p.tope, propia = true, activa = true))
+                }
+            }
+            db.filter { it.diaSemana.isBlank() || OwnPromo.sameDay(it.diaSemana, dia) }.forEach { p ->
+                val medio = listOf(p.banco, p.tarjeta).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                map.getOrPut(key(p.cadena)) { mutableListOf() }.add(
+                    DayPromo("db:${p.id}", medio, p.descuentoPct, p.topeReintegro.takeIf { it > 0 },
+                        propia = false, activa = p.id.toString() in activeDbIds)
+                )
+            }
+            return map.map { (c, ps) -> ChainPromos(c, ps.sortedWith(compareBy({ !it.activa }, { -it.pct }))) }
+                .sortedWith(compareBy({ !it.tieneActiva }, { it.cadena }))
+        }
+
         /** Nombres como los guarda la base de promos ("Sábados" en plural). */
         val DAYS = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábados", "Domingo")
 

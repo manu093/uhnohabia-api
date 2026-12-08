@@ -41,6 +41,7 @@ data class TourRequest(
     val mediosPagoIds: List<Int>,
     val tarjetasSeleccionadas: Map<String, List<String>>,
     val promosPropias: List<OwnPromo>,
+    val promosIds: List<Int> = emptyList(),   // promos de la base marcadas como "La tengo"
     val cadenas: List<String>,
     val excluidas: Set<String>,
     val fijados: Map<String, String>,
@@ -65,6 +66,16 @@ data class TourPromo(
     val gastoMaximoConDescuento: Double?,
 )
 
+/** Como pagar en un super: "$38.000 con Naranja X (25%), ahorrás $9.500". */
+data class PagoTour(
+    val medio: String,
+    val tarjeta: String?,
+    val monto: Double,
+    val pct: Double,
+    val ahorro: Double,
+    val topeAplicado: Boolean,
+)
+
 data class TourSuper(
     val cadena: String,
     val productos: List<TourProducto>,
@@ -73,7 +84,22 @@ data class TourSuper(
     val total: Double,             // estimado a pagar en ese super
     val promo: TourPromo?,
     val margenConDescuento: Double?,   // cuanto mas se puede gastar con descuento
+    val pagos: List<PagoTour> = emptyList(),
 )
+
+/** Una promo vigente el dia elegido, para la seccion "Supers con promo". */
+data class DayPromo(
+    val id: String,            // "own:<id>" o "db:<id>"
+    val medio: String,
+    val pct: Double,
+    val tope: Double?,
+    val propia: Boolean,       // cargada en "Mis promos"
+    val activa: Boolean,       // propia, o de la base marcada como "La tengo"
+)
+
+data class ChainPromos(val cadena: String, val promos: List<DayPromo>) {
+    val tieneActiva get() = promos.any { it.activa }
+}
 
 data class TourAlternativa(
     val cadena: String,

@@ -2,6 +2,7 @@ package com.sharedshoppinglists.app.data.remote
 
 import com.sharedshoppinglists.app.BuildConfig
 import com.sharedshoppinglists.app.domain.model.OwnPromo
+import com.sharedshoppinglists.app.domain.model.PagoTour
 import com.sharedshoppinglists.app.domain.model.TourAlternativa
 import com.sharedshoppinglists.app.domain.model.TourProducto
 import com.sharedshoppinglists.app.domain.model.TourPromo
@@ -72,6 +73,7 @@ object TourJson {
         put("medios_pago_ids", JSONArray(r.mediosPagoIds))
         put("tarjetas_seleccionadas", JSONObject(r.tarjetasSeleccionadas.mapValues { JSONArray(it.value) }))
         put("promos_propias", JSONArray().apply { r.promosPropias.forEach { put(promoToJson(it)) } })
+        put("promos_ids", JSONArray(r.promosIds))
         if (r.cadenas.isNotEmpty()) put("cadenas", JSONArray(r.cadenas))
         put("excluidas", JSONArray(r.excluidas.toList()))
         put("fijados", JSONObject(r.fijados))
@@ -105,6 +107,14 @@ object TourJson {
                             it.optNullableDouble("gastoMaximoConDescuento"))
                     },
                     margenConDescuento = s.optNullableDouble("margenConDescuento"),
+                    pagos = (s.optJSONArray("pagos") ?: JSONArray()).let { arr ->
+                        (0 until arr.length()).map { j ->
+                            val pg = arr.getJSONObject(j)
+                            PagoTour(pg.optString("medioPago"), if (pg.isNull("tarjeta")) null else pg.optString("tarjeta"),
+                                pg.optDouble("monto"), pg.optDouble("descuentoPct"), pg.optDouble("ahorro"),
+                                pg.optBoolean("topeAplicado"))
+                        }
+                    },
                 )
             },
             totalOriginal = o.optDouble("totalOriginal", 0.0),

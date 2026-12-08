@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -44,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -108,14 +110,15 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { Controls(state, viewModel) }
+            item { PromoChainsSection(state, viewModel, onAddPromo = { showPromos = true }) }
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.error?.let { err ->
                 item { Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             }
-            if (state.promosToday.isEmpty()) {
+            if (state.chainPromos.none { it.tieneActiva }) {
                 item {
-                    HintCard("No tenés promos cargadas para ${state.dia.lowercase()}. Agregalas en \"Mis promos\" " +
-                        "(medio de pago, %, tope y en qué súper) para que el tour reparta la compra y aproveche los topes.") {
+                    HintCard("Para ${state.dia.lowercase()} no tenés promos activas: el tour elige solo por precio. " +
+                        "Marcá \"La tengo\" arriba o agregá las tuyas en \"Mis promos\" (medio de pago, %, tope y súper).") {
                         showPromos = true
                     }
                 }
@@ -226,9 +229,15 @@ private fun StoreCard(s: TourSuper, state: TourUiState, onExclude: () -> Unit, o
             }
             s.promo?.let { p ->
                 Spacer(Modifier.height(6.dp))
-                Text("Pagá con ${p.medio} (${qtyText(p.pct)}%) · ahorrás ${money(s.descuento)}",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold)
+                Text("Cómo pagar", style = MaterialTheme.typography.labelLarge)
+                s.pagos.forEach { pg ->
+                    val promoTxt = if (pg.pct > 0) " (${qtyText(pg.pct)}%) → ahorrás ${money(pg.ahorro)}" +
+                        (if (pg.topeAplicado) " · tope completo" else "") else ""
+                    Text("• ${money(pg.monto)} con ${pg.medio}" + (pg.tarjeta?.let { " · $it" } ?: "") + promoTxt,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (pg.pct > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (pg.pct > 0) FontWeight.SemiBold else FontWeight.Normal)
+                }
                 p.gastoMaximoConDescuento?.let { max ->
                     val margen = s.margenConDescuento ?: 0.0
                     Text(
@@ -464,4 +473,63 @@ private fun PromoDialog(initial: OwnPromo, cadenas: List<String>, onDismiss: () 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
+}
+
+@Composable
+private fun PromoChainsSection(state: TourUiState, vm: TourViewModel, onAddPromo: () -> Unit) {
+    val chains = state.chainPromos
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Súpers con promo el ${state.dia.lowercase()}", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold)
+            Text("Marcá a qué súper querés ir. Para las promos del sistema tocá \"La tengo\" si tenés ese medio de pago.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (chains.isEmpty()) {
+                Text("No hay promos cargadas para este día.", style = MaterialTheme.typography.bodyMedium)
+            }
+            chains.forEach { cp ->
+                val chosen = cp.cadena in state.chosenChains
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable { vm.toggleChain(cp.cadena) },
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = chosen, onCheckedChange = { vm.toggleChain(cp.cadena) })
+                    Text(cp.cadena, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold)
+                    val usada = state.result?.supers?.any { it.cadena == cp.cadena } == true
+                    if (usada) Text("en el tour", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                cp.promos.forEach { p ->
+                    Row(Modifier.fillMaxWidth().padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${p.medio} · ${qtyText(p.pct)}%" + (p.tope?.let { " · tope ${money(it)}" } ?: " · sin tope"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (p.activa) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                            val hasta = p.tope?.let { t -> if (p.pct > 0) " · hasta ${money(t / (p.pct / 100))}" else "" } ?: ""
+                            Text((if (p.propia) "Tuya" else if (p.activa) "La tenés" else "No la marcaste") + hasta,
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!p.propia) {
+                            FilterChip(selected = p.activa, onClick = { vm.toggleDbPromo(p.id.removePrefix("db:").toInt()) },
+                                label = { Text("La tengo") })
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sumar súpers sin promo", style = MaterialTheme.typography.bodyMedium)
+                    Text("si alguno es más barato para lo que no entra en los topes",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = state.includeNoPromo, onCheckedChange = { vm.setIncludeNoPromo(it) })
+            }
+            TextButton(onClick = onAddPromo) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Agregar una promo mía")
+            }
+        }
+    }
 }
