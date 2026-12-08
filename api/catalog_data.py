@@ -146,4 +146,8 @@ SCHEMA_SQL = [
     "ALTER TABLE promos_bancarias ADD COLUMN IF NOT EXISTS medio_pago_id INTEGER",
     "CREATE INDEX IF NOT EXISTS idx_mp_tipo ON medios_pago(tipo)",
     "CREATE INDEX IF NOT EXISTS idx_pb_medio ON promos_bancarias(medio_pago_id)",
+    # Promos leidas de las webs de los supers: clave estable para no cambiar el id entre corridas
+    "ALTER TABLE promos_bancarias ADD COLUMN IF NOT EXISTS clave TEXT",
+    "ALTER TABLE promos_bancarias ADD COLUMN IF NOT EXISTS fuente TEXT DEFAULT 'semilla'",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_pb_clave ON promos_bancarias(clave)",
 ]

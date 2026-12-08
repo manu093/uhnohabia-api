@@ -61,11 +61,14 @@ def card_ok(tarjeta: str | None, medio_id, tarjetas_sel: dict) -> bool:
 
 
 def apply_discounts(total: float, promos: list[tuple]) -> list[dict]:
-    """Reparte `total` entre promos (banco, tarjeta, pct, dia, tope) de mayor a menor
-    descuento, respetando topes de reintegro. Lo que queda va a 'Efectivo'."""
+    """Reparte `total` entre promos (banco, tarjeta, pct, dia, tope[, grupo]) de mayor a menor
+    descuento, respetando topes de reintegro. Lo que queda va a 'Efectivo'.
+    `grupo` (opcional) marca una promo cuyo tope se comparte entre varios supers."""
     remaining = total
     pagos = []
-    for banco, tarjeta, pct, _dia, tope in sorted(promos, key=lambda p: -p[2]):
+    for promo in sorted(promos, key=lambda p: -p[2]):
+        banco, tarjeta, pct, tope = promo[0], promo[1], promo[2], promo[4]
+        grupo = promo[5] if len(promo) > 5 else None
         if remaining <= 0:
             break
         if pct <= 0:
@@ -78,8 +81,11 @@ def apply_discounts(total: float, promos: list[tuple]) -> list[dict]:
             monto = tope_val / (pct / 100)
         else:
             monto = remaining
-        pagos.append({"medioPago": banco, "tarjeta": tarjeta, "monto": round(monto, 2),
-                      "descuentoPct": pct, "ahorro": round(descuento, 2), "topeAplicado": tope_aplicado})
+        pago = {"medioPago": banco, "tarjeta": tarjeta, "monto": round(monto, 2),
+                "descuentoPct": pct, "ahorro": round(descuento, 2), "topeAplicado": tope_aplicado}
+        if grupo is not None:
+            pago["grupo"] = grupo
+        pagos.append(pago)
         remaining -= monto
     if remaining > 0.005:
         pagos.append({"medioPago": "Efectivo", "tarjeta": None, "monto": round(remaining, 2),

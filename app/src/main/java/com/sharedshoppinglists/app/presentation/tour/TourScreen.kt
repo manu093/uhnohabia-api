@@ -241,8 +241,12 @@ private fun StoreCard(s: TourSuper, state: TourUiState, onExclude: () -> Unit, o
                 p.gastoMaximoConDescuento?.let { max ->
                     val margen = s.margenConDescuento ?: 0.0
                     Text(
-                        "Tope ${money(p.tope ?: 0.0)}: conviene gastar hasta ${money(max)}" +
-                            if (margen > 1) " · te quedan ${money(margen)} con descuento" else " · tope completo ✓",
+                        if (p.topeCompartido)
+                            "Tope ${money(p.tope ?: 0.0)} compartido entre todos los súper (hasta ${money(max)} en total)" +
+                                if (margen > 1) " · te quedan ${money(margen)} con descuento" else " · tope completo ✓"
+                        else
+                            "Tope ${money(p.tope ?: 0.0)}: conviene gastar hasta ${money(max)}" +
+                                if (margen > 1) " · te quedan ${money(margen)} con descuento" else " · tope completo ✓",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -399,7 +403,9 @@ private fun PromosSheet(state: TourUiState, vm: TourViewModel, onDismiss: () -> 
                             style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         val dias = if (p.dias.isEmpty()) "Todos los días" else p.dias.joinToString(", ") { DAY_LABELS[it] ?: it }
                         val supers = if (p.cadenas.isEmpty()) "todos los súper" else p.cadenas.joinToString(", ")
-                        Text("$dias · $supers" + (p.gastoMaximo?.let { " · hasta ${money(it)}" } ?: ""),
+                        Text("$dias · $supers" + (p.gastoMaximo?.let {
+                                " · hasta ${money(it)}" + if (p.compartido) " en total (tope compartido)" else " por súper"
+                            } ?: ""),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { vm.deletePromo(p.id) }) { Icon(Icons.Default.Delete, "Borrar") }
@@ -428,6 +434,8 @@ private fun PromoDialog(initial: OwnPromo, cadenas: List<String>, onDismiss: () 
     var tope by remember { mutableStateOf(initial.tope?.let { qtyText(it) } ?: "") }
     var dias by remember { mutableStateOf(initial.dias.toSet()) }
     var supers by remember { mutableStateOf(initial.cadenas.toSet()) }
+    // Las promos nuevas arrancan con tope compartido: es lo habitual (ej: Naranja X, tope por semana)
+    var compartido by remember { mutableStateOf(if (initial.id.isBlank()) true else initial.compartido) }
     val pctValue = pct.replace(",", ".").toDoubleOrNull()
     val topeValue = tope.replace(".", "").replace(",", ".").toDoubleOrNull()
     val valid = medio.isNotBlank() && pctValue != null && pctValue > 0 && pctValue <= 100
@@ -445,7 +453,17 @@ private fun PromoDialog(initial: OwnPromo, cadenas: List<String>, onDismiss: () 
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1.4f))
                 }
                 if (pctValue != null && pctValue > 0 && topeValue != null && topeValue > 0) {
-                    Text("Conviene gastar hasta ${money(topeValue / (pctValue / 100))} por súper",
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Un solo tope para todos los súper", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (compartido) "El tope se reparte entre los súper (lo más común)"
+                                else "Cada súper tiene su propio tope",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = compartido, onCheckedChange = { compartido = it })
+                    }
+                    Text("Conviene gastar hasta ${money(topeValue / (pctValue / 100))}" +
+                        if (compartido) " en total" else " por súper",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Text("Días (ninguno = todos)", style = MaterialTheme.typography.labelLarge)
@@ -468,7 +486,7 @@ private fun PromoDialog(initial: OwnPromo, cadenas: List<String>, onDismiss: () 
             TextButton(enabled = valid, onClick = {
                 onSave(initial.copy(medio = medio.trim(), pct = pctValue ?: 0.0, tope = topeValue?.takeIf { it > 0 },
                     dias = TourViewModel.DAYS.filter { it in dias }, cadenas = cadenas.filter { it in supers } +
-                        supers.filter { it !in cadenas }))
+                        supers.filter { it !in cadenas }, compartido = compartido))
             }) { Text("Guardar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
@@ -520,7 +538,9 @@ private fun PromoChainsSection(state: TourUiState, vm: TourViewModel, onAddPromo
                             Text("${p.medio} · ${qtyText(p.pct)}%" + (p.tope?.let { " · tope ${money(it)}" } ?: " · sin tope"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (p.activa) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                            val hasta = p.tope?.let { t -> if (p.pct > 0) " · hasta ${money(t / (p.pct / 100))}" else "" } ?: ""
+                            val hasta = p.tope?.let { t ->
+                                if (p.pct > 0) " · hasta ${money(t / (p.pct / 100))}" + (if (p.compartido) " entre todos" else "") else ""
+                            } ?: ""
                             Text((if (p.propia) "Tuya" else if (p.activa) "La tenés" else "No la marcaste") + hasta,
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

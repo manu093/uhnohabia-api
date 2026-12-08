@@ -39,9 +39,21 @@ class Plan:
 
 
 class _CostModel:
-    def __init__(self, promos_by_chain: dict[str, list[tuple]]):
+    """Costo de comprar `subtotal` en cada cadena con sus promos.
+
+    Las promos comunes son por cadena. Las compartidas (`shared`) tienen UN tope para todos los
+    supers (ej: Naranja X 25% con tope $9.500 por semana en cualquier super adherido): ahi el
+    costo ya no se puede calcular cadena por cadena y se evalua el reparto completo."""
+
+    def __init__(self, promos_by_chain: dict[str, list[tuple]], shared: list[dict] | None = None):
         self.promos = promos_by_chain
+        self.shared = [g for g in (shared or []) if g.get("pct", 0) > 0 and g.get("tope")]
         self._cache: dict[tuple, float] = {}
+        self._total_cache: dict[tuple, float] = {}
+
+    @property
+    def has_shared(self) -> bool:
+        return bool(self.shared)
 
     def discount(self, chain: str, subtotal: float) -> float:
         promos = self.promos.get(chain)
@@ -55,6 +67,54 @@ class _CostModel:
     def cost(self, chain: str, subtotal: float) -> float:
         return subtotal - self.discount(chain, subtotal)
 
+    def allocate(self, sums: dict[str, float]) -> dict[str, list[dict]]:
+        """Pagos de cada cadena, repartiendo el tope de las promos compartidas."""
+        if not self.shared:
+            return {c: apply_discounts(s, self.promos.get(c, [])) for c, s in sums.items() if s > 0}
+        budget = {i: float(g["tope"]) for i, g in enumerate(self.shared)}
+        top_shared = max(g["pct"] for g in self.shared)
+
+        def fallback(c):  # las cadenas con peor alternativa propia usan primero el tope compartido
+            return max((p[2] for p in self.promos.get(c, []) if p[2] < top_shared), default=0)
+
+        out = {}
+        for c in sorted((c for c, s in sums.items() if s > 0), key=lambda c: (fallback(c), c)):
+            promos = list(self.promos.get(c, []))
+            for i, g in enumerate(self.shared):
+                if c in g["cadenas"] and budget[i] > 0.005:
+                    promos.append((g["medio"], None, g["pct"], None, budget[i], i))
+            pagos = apply_discounts(sums[c], promos)
+            for pg in pagos:
+                if "grupo" in pg:
+                    budget[pg["grupo"]] -= pg["ahorro"]
+            out[c] = pagos
+        return out
+
+    def total(self, sums: dict[str, float]) -> float:
+        if not self.shared:
+            return sum(self.cost(c, s) for c, s in sums.items())
+        key = tuple(sorted((c, round(s, 2)) for c, s in sums.items()))
+        if key not in self._total_cache:
+            pagos = self.allocate(sums)
+            self._total_cache[key] = sum(sums.values()) - sum(
+                pg["ahorro"] for lst in pagos.values() for pg in lst)
+        return self._total_cache[key]
+
+    def delta(self, sums: dict[str, float], changes: dict[str, float]) -> float:
+        """Cuanto cambia el total si las cadenas de `changes` pasan a esos subtotales."""
+        if not self.shared:
+            return sum(self.cost(c, n) - self.cost(c, sums[c]) for c, n in changes.items())
+        return self.total({**sums, **changes}) - self.total(sums)
+
+    def shared_left(self, sums: dict[str, float]) -> dict[int, float]:
+        """Tope que queda sin usar de cada promo compartida."""
+        used = {i: 0.0 for i in range(len(self.shared))}
+        for lst in self.allocate(sums).values():
+            for pg in lst:
+                if "grupo" in pg:
+                    used[pg["grupo"]] += pg["ahorro"]
+        return {i: max(0.0, float(g["tope"]) - used[i]) for i, g in enumerate(self.shared)}
+
 
 def _solve_subset(chains: tuple, keys: list, offers: dict, model: _CostModel, pinned: dict) -> Plan:
     """Busqueda local desde varios repartos iniciales; se queda con el mejor."""
@@ -62,7 +122,8 @@ def _solve_subset(chains: tuple, keys: list, offers: dict, model: _CostModel, pi
     rnd = random.Random(7)
 
     def max_pct(c):
-        return max((p[2] for p in model.promos.get(c, [])), default=0) / 100
+        own = [p[2] for p in model.promos.get(c, [])] + [g["pct"] for g in model.shared if c in g["cadenas"]]
+        return max(own, default=0) / 100
 
     starts = [
         lambda k, avail: min(avail, key=lambda c: offers[k][c].total),                      # mas barato
@@ -97,9 +158,6 @@ def _local_search(chains: tuple, keys: list, offers: dict, model: _CostModel, pi
         sums[best] += offers[k][best].total
         movable.append(k)
 
-    def chain_delta(c, old_sum, new_sum):
-        return model.cost(c, new_sum) - model.cost(c, old_sum)
-
     improved = True
     rounds = 0
     while improved and rounds < 50:
@@ -113,7 +171,7 @@ def _local_search(chains: tuple, keys: list, offers: dict, model: _CostModel, pi
                 if dst == src or dst not in offers[k]:
                     continue
                 a, b = offers[k][src].total, offers[k][dst].total
-                delta = chain_delta(src, sums[src], sums[src] - a) + chain_delta(dst, sums[dst], sums[dst] + b)
+                delta = model.delta(sums, {src: sums[src] - a, dst: sums[dst] + b})
                 if -delta > best_gain:
                     best_gain, best_dst = -delta, dst
             if best_dst:
@@ -130,7 +188,7 @@ def _local_search(chains: tuple, keys: list, offers: dict, model: _CostModel, pi
                         continue
                     n1 = sums[c1] - offers[k1][c1].total + offers[k2][c1].total
                     n2 = sums[c2] - offers[k2][c2].total + offers[k1][c2].total
-                    delta = chain_delta(c1, sums[c1], n1) + chain_delta(c2, sums[c2], n2)
+                    delta = model.delta(sums, {c1: n1, c2: n2})
                     if delta < -1e-6:
                         sums[c1], sums[c2] = n1, n2
                         plan.assign[k1], plan.assign[k2] = c2, c1
@@ -152,8 +210,7 @@ def _local_search(chains: tuple, keys: list, offers: dict, model: _CostModel, pi
                             ns = sums[s] - offers[k1][s].total
                             nd = sums[d] + offers[k1][d].total - offers[k2][d].total
                             ne = sums[e] + offers[k2][e].total
-                            delta = (chain_delta(s, sums[s], ns) + chain_delta(d, sums[d], nd)
-                                     + chain_delta(e, sums[e], ne))
+                            delta = model.delta(sums, {s: ns, d: nd, e: ne})
                             if delta < -1e-6:
                                 sums[s], sums[d], sums[e] = ns, nd, ne
                                 plan.assign[k1], plan.assign[k2] = d, e
@@ -165,17 +222,19 @@ def _local_search(chains: tuple, keys: list, offers: dict, model: _CostModel, pi
                         break
                 if improved:
                     break
-    plan.cost = sum(model.cost(c, s) for c, s in sums.items())
+    plan.cost = model.total(sums)
     return plan
 
 
 def plan_tour(items: list[dict], offers: dict, promos_by_chain: dict[str, list[tuple]],
               max_stores: int = 3, min_saving_per_store: float = 2000.0,
-              pinned: dict | None = None, excluded: list | None = None) -> dict:
+              pinned: dict | None = None, excluded: list | None = None,
+              shared_promos: list[dict] | None = None) -> dict:
     """
     items: [{"key", "nombre", ...}] en el orden de la lista.
     offers: {key: {cadena: Offer}}.
     promos_by_chain: {cadena: [(medio, tarjeta, pct, dia, tope), ...]} ya filtradas.
+    shared_promos: [{"medio", "pct", "tope", "cadenas": set}] promos con un solo tope para todos los supers.
     pinned: {key: cadena} productos que el usuario fijo en un super.
     """
     pinned = dict(pinned or {})
@@ -184,7 +243,7 @@ def plan_tour(items: list[dict], offers: dict, promos_by_chain: dict[str, list[t
     by_key = {i["key"]: i for i in items}
     chains = sorted({c for k in keys for c in offers.get(k, {}) if c not in excluded})
     offers = {k: {c: o for c, o in offers.get(k, {}).items() if c not in excluded} for k in keys}
-    model = _CostModel(promos_by_chain)
+    model = _CostModel(promos_by_chain, shared_promos)
     sin_precio = [k for k in keys if not offers[k]]
     keys_ok = [k for k in keys if offers[k]]
 
@@ -224,8 +283,12 @@ def _result(plan: Plan | None, items, offers, model: _CostModel, by_key, sin_pre
     stores = []
     total_original = total_final = 0.0
     if plan:
+        assigned = {c: [i["key"] for i in items if plan.assign.get(i["key"]) == c] for c in plan.chains}
+        sums = {c: sum(offers[k][c].total for k in ks) for c, ks in assigned.items() if ks}
+        allocation = model.allocate(sums)
+        left = model.shared_left(sums) if model.has_shared else {}
         for chain in plan.chains:
-            ks = [i["key"] for i in items if plan.assign.get(i["key"]) == chain]
+            ks = assigned[chain]
             if not ks:
                 continue
             productos = [{
@@ -234,20 +297,31 @@ def _result(plan: Plan | None, items, offers, model: _CostModel, by_key, sin_pre
                 "cantidad": offers[k][chain].cantidad, "subtotal": round(offers[k][chain].total, 2),
             } for k in ks]
             subtotal = sum(p["subtotal"] for p in productos)
-            promos = model.promos.get(chain, [])
-            pagos = apply_discounts(subtotal, promos) if promos else [
+            pagos = [{k: v for k, v in pg.items() if k != "grupo"} for pg in allocation.get(chain, [])] or [
                 {"medioPago": "Cualquier medio", "tarjeta": None, "monto": round(subtotal, 2),
                  "descuentoPct": 0, "ahorro": 0, "topeAplicado": False}]
+            if not any(pg["ahorro"] for pg in pagos) and len(pagos) == 1:
+                pagos[0]["medioPago"] = "Cualquier medio"
             ahorro = sum(p["ahorro"] for p in pagos)
             # "hasta $38.000": cuanto conviene gastar para usar todo el tope de la mejor promo
-            best = max(promos, key=lambda p: p[2]) if promos else None
-            limite = round(best[4] / (best[2] / 100), 2) if best and best[4] else None
+            options = [(p[0], p[1], p[2], p[4], None) for p in model.promos.get(chain, [])] + \
+                      [(g["medio"], None, g["pct"], g["tope"], i) for i, g in enumerate(model.shared)
+                       if chain in g["cadenas"]]
+            best = max(options, key=lambda p: p[2]) if options else None
+            promo = margen = None
+            if best:
+                compartido = best[4] is not None
+                limite = round(best[3] / (best[2] / 100), 2) if best[3] and best[2] else None
+                promo = {"medio": best[0], "tarjeta": best[1], "pct": best[2], "tope": best[3],
+                         "gastoMaximoConDescuento": limite, "topeCompartido": compartido}
+                if compartido:
+                    margen = round(left.get(best[4], 0) / (best[2] / 100), 2)
+                elif limite:
+                    margen = round(max(0.0, limite - subtotal), 2)
             stores.append({
                 "cadena": chain, "productos": productos, "subtotal": round(subtotal, 2),
                 "descuento": round(ahorro, 2), "total": round(subtotal - ahorro, 2), "pagos": pagos,
-                "promo": ({"medio": best[0], "tarjeta": best[1], "pct": best[2], "tope": best[4],
-                           "gastoMaximoConDescuento": limite} if best else None),
-                "margenConDescuento": round(max(0.0, limite - subtotal), 2) if limite else None,
+                "promo": promo, "margenConDescuento": margen,
             })
             total_original += subtotal
             total_final += subtotal - ahorro

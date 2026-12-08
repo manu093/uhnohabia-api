@@ -8,6 +8,7 @@ data class OwnPromo(
     val tope: Double?,              // tope de descuento en pesos; null = sin tope
     val dias: List<String> = emptyList(),     // vacio = todos los dias
     val cadenas: List<String> = emptyList(),  // vacio = todos los supers
+    val compartido: Boolean = false,          // un solo tope para todos los supers (ej: Naranja X, tope semanal)
 ) {
     /** Gasto maximo que recibe descuento completo: 25% con tope $9.500 -> $38.000. */
     val gastoMaximo: Double? get() = tope?.takeIf { pct > 0 }?.let { it / (pct / 100.0) }
@@ -64,6 +65,7 @@ data class TourPromo(
     val pct: Double,
     val tope: Double?,
     val gastoMaximoConDescuento: Double?,
+    val topeCompartido: Boolean = false,
 )
 
 /** Como pagar en un super: "$38.000 con Naranja X (25%), ahorrás $9.500". */
@@ -95,6 +97,7 @@ data class DayPromo(
     val tope: Double?,
     val propia: Boolean,       // cargada en "Mis promos"
     val activa: Boolean,       // propia, o de la base marcada como "La tengo"
+    val compartido: Boolean = false,
 )
 
 data class ChainPromos(val cadena: String, val promos: List<DayPromo>) {

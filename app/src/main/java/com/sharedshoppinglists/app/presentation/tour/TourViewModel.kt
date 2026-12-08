@@ -242,7 +242,8 @@ class TourViewModel @Inject constructor(
                 val chains = p.cadenas.ifEmpty { allChains }
                 chains.forEach { c ->
                     map.getOrPut(key(c)) { mutableListOf() }
-                        .add(DayPromo("own:${p.id}", p.medio, p.pct, p.tope, propia = true, activa = true))
+                        .add(DayPromo("own:${p.id}", p.medio, p.pct, p.tope, propia = true, activa = true,
+                            compartido = p.compartido && p.tope != null))
                 }
             }
             db.filter { it.diaSemana.isBlank() || OwnPromo.sameDay(it.diaSemana, dia) }.forEach { p ->

@@ -135,3 +135,86 @@ def test_own_promos_filter_by_chain_and_day():
     assert _own_promos_for(promos, "Carrefour", "Martes") == []
     assert _own_promos_for(promos, "Jumbo", "Sábados") == [("MODO", None, 10.0, None, None)]
     assert _own_promos_for(promos, "Coto", "Miércoles") == []
+
+
+# --- Promos con un solo tope para todos los supers (ej: Naranja X, tope semanal) ---
+
+def nx_shared(chains, pct=25, tope=9500):
+    return [{"medio": "Naranja X", "pct": pct, "tope": tope, "cadenas": set(chains)}]
+
+
+def test_shared_cap_is_used_once_across_stores():
+    random.seed(1)
+    keys = [f"p{i}" for i in range(24)]
+    prices = {}
+    for k in keys:
+        base = random.randint(2000, 9000)
+        prices[k] = {"Changomas": base * 1.05, "DIA": base * 1.04, "Coto": base * 1.06, "Carrefour": base}
+    r = plan_tour(items(keys), offers_from(prices), {}, max_stores=4, min_saving_per_store=0,
+                  shared_promos=nx_shared(["Changomas", "DIA", "Coto"]))
+    # Un solo tope de $9.500 en total, no uno por super
+    assert r["ahorro"] == pytest.approx(9500, abs=0.05)
+    by = {s["cadena"]: s for s in r["supers"]}
+    con_promo = [s for s in r["supers"] if s["descuento"] > 0]
+    assert sum(s["descuento"] for s in con_promo) == pytest.approx(9500, abs=0.05)
+    for s in con_promo:
+        assert s["promo"]["topeCompartido"] is True
+        assert s["promo"]["gastoMaximoConDescuento"] == 38000
+        assert s["margenConDescuento"] == 0
+    assert "Carrefour" in by  # lo que no entra en el tope va al mas barato
+
+
+def test_shared_cap_margin_is_global():
+    keys = ["a", "b"]
+    prices = {"a": {"A": 1000, "B": 1100}, "b": {"A": 1100, "B": 1000}}
+    r = plan_tour(items(keys), offers_from(prices), {}, max_stores=2, min_saving_per_store=0,
+                  shared_promos=nx_shared(["A", "B"], pct=10, tope=1000))
+    # 10% sin llegar al tope: cada producto va a su super mas barato, ahorro 200
+    assert r["ahorro"] == pytest.approx(200)
+    for s in r["supers"]:
+        assert s["margenConDescuento"] == pytest.approx((1000 - 200) / 0.10)
+
+
+def _brute_force_shared(keys, prices, promos, shared, chains):
+    from api.tour import _CostModel
+    model = _CostModel(promos, shared)
+    best = float("inf")
+    for combo in itertools.product(chains, repeat=len(keys)):
+        sums = {}
+        for k, c in zip(keys, combo):
+            sums[c] = sums.get(c, 0) + prices[k][c]
+        best = min(best, model.total(sums))
+    return best
+
+
+def test_local_search_with_shared_cap_matches_brute_force():
+    rnd = random.Random(7)
+    exact, trials, worst = 0, 120, 0.0
+    for _ in range(trials):
+        chains = ["A", "B", "C"]
+        keys = [f"p{i}" for i in range(rnd.randint(3, 7))]
+        prices = {k: {c: rnd.randint(500, 5000) for c in chains} for k in keys}
+        promos = {}
+        for c in chains:
+            if rnd.random() < 0.4:
+                promos[c] = [promo(rnd.choice([10, 20, 30]), rnd.choice([None, 500, 1500]), medio="Banco")]
+        shared = nx_shared(rnd.sample(chains, rnd.randint(1, 3)), pct=rnd.choice([15, 25]),
+                           tope=rnd.choice([500, 1500, 3000]))
+        r = plan_tour(items(keys), offers_from(prices), promos, max_stores=3, min_saving_per_store=0,
+                      shared_promos=shared)
+        opt = _brute_force_shared(keys, prices, promos, shared, chains)
+        gap = (r["totalFinal"] - opt) / opt
+        worst = max(worst, gap)
+        exact += gap < 1e-6
+    assert exact / trials >= 0.95, f"optimo en {exact}/{trials}"
+    assert worst < 0.02, f"peor diferencia {worst:.2%}"
+
+
+def test_shared_own_promos_from_request():
+    from api.routers.catalog import _own_promos_for, _shared_own_promos
+    promos = [{"medio": "Naranja X", "cadenas": ["Changomas", "DIA", "Coto"], "dias": ["Martes"],
+               "pct": 25, "tope": 9500, "compartido": True}]
+    assert _own_promos_for(promos, "DIA", "Martes") == []
+    sh = _shared_own_promos(promos, ["Carrefour", "Changomas", "Coto", "DIA"], "Martes")
+    assert sh == [{"medio": "Naranja X", "pct": 25.0, "tope": 9500.0, "cadenas": {"Changomas", "Coto", "DIA"}}]
+    assert _shared_own_promos(promos, ["DIA"], "Jueves") == []

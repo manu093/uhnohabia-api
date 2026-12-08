@@ -27,8 +27,11 @@ class TourJsonTest : FunSpec({
     }
 
     test("promos se guardan y se leen igual") {
-        val promos = listOf(naranja, OwnPromo("p2", "MODO", 10.0, null))
+        val promos = listOf(naranja, OwnPromo("p2", "MODO", 10.0, null), naranja.copy(id = "p3", compartido = true))
         OwnPromosStore.decode(OwnPromosStore.encode(promos)) shouldBe promos
+        // Promos guardadas antes de existir "compartido" se leen con tope por super
+        OwnPromosStore.decode("""[{"id":"v","medio":"X","pct":10,"tope":100,"dias":[],"cadenas":[]}]""")
+            .single().compartido shouldBe false
         OwnPromosStore.decode("basura").shouldBeEmpty()
         OwnPromosStore.decode(null).shouldBeEmpty()
     }
@@ -54,7 +57,7 @@ class TourJsonTest : FunSpec({
         {"supers":[{"cadena":"DIA","productos":[{"key":"k1","busqueda":"leche","nombre":"Leche La Serenisima",
           "marca":"La Serenisima","precio":1500.0,"cantidad":6,"subtotal":9000.0}],"subtotal":9000.0,
           "descuento":2250.0,"total":6750.0,"pagos":[],
-          "promo":{"medio":"Naranja X","tarjeta":null,"pct":25,"tope":9500,"gastoMaximoConDescuento":38000.0},
+          "promo":{"medio":"Naranja X","tarjeta":null,"pct":25,"tope":9500,"gastoMaximoConDescuento":38000.0,"topeCompartido":true},
           "margenConDescuento":29000.0},
           {"cadena":"Carrefour","productos":[],"subtotal":0,"descuento":0,"total":0,"pagos":[],"promo":null,
           "margenConDescuento":null}],
@@ -67,6 +70,7 @@ class TourJsonTest : FunSpec({
         r.supers.size shouldBe 2
         r.supers[0].total shouldBe 6750.0
         r.supers[0].promo?.gastoMaximoConDescuento shouldBe 38000.0
+        r.supers[0].promo?.topeCompartido shouldBe true
         r.supers[0].margenConDescuento shouldBe 29000.0
         r.supers[0].productos[0].cantidad shouldBe 6.0
         r.supers[1].promo shouldBe null

@@ -44,12 +44,15 @@ async def lifespan(_app: FastAPI):
         except Exception:
             log.exception("init_catalog_db fallo")
         alexa_tokens.init_store()
+        import threading
+        sched = BackgroundScheduler(timezone="America/Argentina/Buenos_Aires")
+        # Promos publicadas por los supers: una pagina por cadena, al arrancar y todos los dias
+        threading.Thread(target=scraper.refresh_web_promos, daemon=True).start()
+        sched.add_job(scraper.refresh_web_promos, "cron", hour=7, minute=30)
         if ENABLE_INTERNAL_SCRAPER:
-            import threading
             threading.Thread(target=_startup_scrape_if_stale, daemon=True).start()
-            sched = BackgroundScheduler(timezone="America/Argentina/Buenos_Aires")
             sched.add_job(scraper.run_catalog_scraper, "cron", hour=6, minute=0)
-            sched.start()
+        sched.start()
     yield
     if sched:
         sched.shutdown(wait=False)

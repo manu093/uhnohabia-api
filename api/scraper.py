@@ -73,6 +73,48 @@ def _seed_medios_pago():
                 cur.execute("UPDATE promos_bancarias SET medio_pago_id=%s WHERE id=%s", (mp_id, pid))
 
 
+_UPSERT_WEB_PROMO = """INSERT INTO promos_bancarias
+    (clave,fuente,cadena,banco,tarjeta,descuento_pct,dia_semana,tope_reintegro,vigencia_desde,vigencia_hasta,
+     condiciones,medio_pago_id)
+    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    ON CONFLICT (clave) DO UPDATE SET banco=EXCLUDED.banco, descuento_pct=EXCLUDED.descuento_pct,
+    dia_semana=EXCLUDED.dia_semana, tope_reintegro=EXCLUDED.tope_reintegro,
+    vigencia_desde=EXCLUDED.vigencia_desde, vigencia_hasta=EXCLUDED.vigencia_hasta,
+    condiciones=EXCLUDED.condiciones, medio_pago_id=EXCLUDED.medio_pago_id, updated_at=NOW()"""
+
+
+def save_web_promos(cadena: str, fuente: str, rows: list[dict], min_rows: int = 3) -> int:
+    """Reemplaza las promos de `cadena` por las leidas de su web. Si la lectura trae muy pocas
+    (pagina cambiada, error), no toca nada para no borrar promos buenas."""
+    if len(rows) < min_rows:
+        log.warning("Promos web de %s: solo %d, no se actualiza", cadena, len(rows))
+        return 0
+    with db.cursor(commit=True) as cur:
+        cur.execute("SELECT id,nombre FROM medios_pago")
+        mp_map = {r[1].lower(): r[0] for r in cur.fetchall()}
+        for r in rows:
+            b = r["banco"].lower()
+            mp_id = mp_map.get(b) or mp_map.get(b.removeprefix("banco ").strip()) or mp_map.get(f"banco {b}")
+            cur.execute(_UPSERT_WEB_PROMO, (r["clave"], fuente, cadena, r["banco"], r["tarjeta"], r["pct"], r["dia"],
+                                            r["tope"], r["desde"], r["hasta"], r["condiciones"], mp_id))
+        # Las que ya no estan en la web y las cargadas a mano de esa cadena dejan de valer
+        cur.execute("DELETE FROM promos_bancarias WHERE cadena=%s AND (fuente IS NULL OR fuente<>%s "
+                    "OR NOT (clave = ANY(%s)))", (cadena, fuente, [r["clave"] for r in rows]))
+    log.info("Promos web de %s: %d", cadena, len(rows))
+    return len(rows)
+
+
+def refresh_web_promos():
+    """Lee las promos publicadas por los supers (hoy: DIA). Liviano: una pagina por cadena."""
+    if not db.enabled():
+        return
+    from api.promo_sources import fetch_dia_promos
+    try:
+        save_web_promos("DIA", "dia_web", fetch_dia_promos())
+    except Exception:
+        log.exception("No se pudieron leer las promos de DIA")
+
+
 def hours_since_last_run() -> float | None:
     with db.cursor() as cur:
         cur.execute("SELECT EXTRACT(EPOCH FROM (NOW() - MAX(ts))) / 3600 FROM scraper_runs")

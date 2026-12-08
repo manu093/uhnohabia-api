@@ -52,6 +52,7 @@ object TourJson {
         .put("id", p.id).put("medio", p.medio).put("pct", p.pct)
         .put("tope", p.tope ?: JSONObject.NULL)
         .put("dias", JSONArray(p.dias)).put("cadenas", JSONArray(p.cadenas))
+        .put("compartido", p.compartido)
 
     fun promoFromJson(o: JSONObject): OwnPromo = OwnPromo(
         id = o.optString("id"),
@@ -60,6 +61,7 @@ object TourJson {
         tope = if (o.isNull("tope")) null else o.optDouble("tope"),
         dias = o.optJSONArray("dias").strings(),
         cadenas = o.optJSONArray("cadenas").strings(),
+        compartido = o.optBoolean("compartido", false),
     )
 
     fun requestToJson(r: TourRequest): JSONObject = JSONObject().apply {
@@ -104,7 +106,7 @@ object TourJson {
                     total = s.optDouble("total"),
                     promo = promo?.let {
                         TourPromo(it.optString("medio"), it.optDouble("pct"), it.optNullableDouble("tope"),
-                            it.optNullableDouble("gastoMaximoConDescuento"))
+                            it.optNullableDouble("gastoMaximoConDescuento"), it.optBoolean("topeCompartido", false))
                     },
                     margenConDescuento = s.optNullableDouble("margenConDescuento"),
                     pagos = (s.optJSONArray("pagos") ?: JSONArray()).let { arr ->

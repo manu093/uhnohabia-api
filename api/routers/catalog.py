@@ -352,7 +352,32 @@ def _own_promos_for(promos: list[dict], cadena: str, dia: str) -> list[tuple]:
         if dias and dia and _norm_day(dia) not in dias:
             continue
         tope = p.get("tope")
+        if p.get("compartido") and tope:
+            continue  # va como promo compartida (ver _shared_own_promos)
         out.append((str(p.get("medio") or "Mi promo"), None, pct, None, float(tope) if tope else None))
+    return out
+
+
+def _shared_own_promos(promos: list[dict], cadenas: list[str], dia: str) -> list[dict]:
+    """Promos propias con UN tope para todos los supers (ej: Naranja X, tope semanal)."""
+    from api.voice_parser import normalize
+    out = []
+    for p in promos or []:
+        if not (p.get("compartido") and p.get("tope")):
+            continue
+        try:
+            pct, tope = float(p.get("pct") or 0), float(p.get("tope"))
+        except (TypeError, ValueError):
+            continue
+        if pct <= 0 or pct > 100 or tope <= 0:
+            continue
+        dias = [_norm_day(d) for d in p.get("dias") or []]
+        if dias and dia and _norm_day(dia) not in dias:
+            continue
+        wanted = {normalize(c) for c in p.get("cadenas") or []}
+        chains = {c for c in cadenas if not wanted or normalize(c) in wanted}
+        if chains:
+            out.append({"medio": str(p.get("medio") or "Mi promo"), "pct": pct, "tope": tope, "cadenas": chains})
     return out
 
 
@@ -443,11 +468,17 @@ def catalog_tour(body: dict):
     except (TypeError, ValueError):
         raise HTTPException(400, "Parámetros inválidos")
     items = [{"key": p["key"], "nombre": p.get("nombre", "")} for p in productos]
+    shared = _shared_own_promos(own, cadenas, dia)
     result = plan_tour(items, offers, promos_by_chain, max_stores=max(1, min(max_supers, 6)),
                        min_saving_per_store=max(0.0, ahorro_min),
-                       pinned=body.get("fijados") or {}, excluded=body.get("excluidas") or [])
+                       pinned=body.get("fijados") or {}, excluded=body.get("excluidas") or [],
+                       shared_promos=shared)
     result["dia"] = dia
     result["cadenasConsideradas"] = cadenas
     result["promosAplicadas"] = {c: [{"medio": p[0], "tarjeta": p[1], "pct": p[2], "tope": p[4]} for p in lst]
                                  for c, lst in promos_by_chain.items()}
+    for g in shared:
+        for c in g["cadenas"]:
+            result["promosAplicadas"].setdefault(c, []).append(
+                {"medio": g["medio"], "tarjeta": None, "pct": g["pct"], "tope": g["tope"], "compartido": True})
     return result

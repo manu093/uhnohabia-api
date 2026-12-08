@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "1.8.7",
-  "releaseNotes": "Tour de compras: solo usa tus promos y las que marcaste con 'La tengo' (ya no suma medios de pago de otras pantallas). Las promos del sistema que no tenes quedan ocultas, y hay un boton para cargar tu promo (ej: Naranja X).",
+  "versionCode": 33,
+  "versionName": "1.8.8",
+  "releaseNotes": "Promos: las de DIA ahora se leen automaticamente de su pagina (incluye Naranja X los martes, segun tu plan). En tus promos podes indicar que el tope es uno solo para todos los super (como el tope semanal de Naranja X), y el tour lo reparte bien.",
   "forceUpdate": false
 }
