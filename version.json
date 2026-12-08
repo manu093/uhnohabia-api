@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "1.8.5",
-  "releaseNotes": "Nuevo: Tour de compras. Desde el menu de la lista, la app reparte tus productos entre varios supermercados para aprovechar los topes de descuento de tus promos (por ejemplo 25% con tope $9.500 = hasta $38.000 en cada super) y te dice cuanto vas a gastar en cada uno. Carga tus promos en 'Mis promos' y refina: elegi el dia, la cantidad de supers, saca un super, cambia marca o cantidad, o fija donde comprar cada producto.",
+  "versionCode": 31,
+  "versionName": "1.8.6",
+  "releaseNotes": "Tour de compras: ahora elegis a que supers ir entre los que tienen promo el dia elegido (por ejemplo Changomas, DIA y Coto) y marcas 'La tengo' en las promos bancarias que tenes. Cada super muestra como pagar: cuanto con cada medio de pago y cuanto ahorras.",
   "forceUpdate": false
 }
