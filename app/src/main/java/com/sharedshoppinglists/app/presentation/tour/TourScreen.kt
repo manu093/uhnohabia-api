@@ -478,12 +478,21 @@ private fun PromoDialog(initial: OwnPromo, cadenas: List<String>, onDismiss: () 
 @Composable
 private fun PromoChainsSection(state: TourUiState, vm: TourViewModel, onAddPromo: () -> Unit) {
     val chains = state.chainPromos
+    var showOthers by remember { mutableStateOf(false) }
+    val ocultasTotal = chains.sumOf { cp -> cp.promos.count { !it.activa } }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Súpers con promo el ${state.dia.lowercase()}", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
-            Text("Marcá a qué súper querés ir. Para las promos del sistema tocá \"La tengo\" si tenés ese medio de pago.",
+            Text("Solo se usan tus promos y las que marcaste con \"La tengo\". Marcá a qué súper querés ir.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.promos.none { it.appliesOn(state.dia) }) {
+                OutlinedButton(onClick = onAddPromo, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Cargar mi promo (ej: Naranja X)")
+                }
+            }
             if (chains.isEmpty()) {
                 Text("No hay promos cargadas para este día.", style = MaterialTheme.typography.bodyMedium)
             }
@@ -499,7 +508,13 @@ private fun PromoChainsSection(state: TourUiState, vm: TourViewModel, onAddPromo
                     if (usada) Text("en el tour", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary)
                 }
-                cp.promos.forEach { p ->
+                val ocultas = cp.promos.count { !it.activa }
+                if (!showOthers && ocultas > 0 && !cp.tieneActiva) {
+                    Text("Sin promos tuyas acá ($ocultas del sistema que no marcaste)",
+                        Modifier.padding(start = 40.dp), style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                cp.promos.filter { it.activa || showOthers }.forEach { p ->
                     Row(Modifier.fillMaxWidth().padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${p.medio} · ${qtyText(p.pct)}%" + (p.tope?.let { " · tope ${money(it)}" } ?: " · sin tope"),
@@ -514,6 +529,12 @@ private fun PromoChainsSection(state: TourUiState, vm: TourViewModel, onAddPromo
                                 label = { Text("La tengo") })
                         }
                     }
+                }
+            }
+            if (ocultasTotal > 0) {
+                TextButton(onClick = { showOthers = !showOthers }) {
+                    Text(if (showOthers) "Ocultar promos del sistema que no marcaste"
+                        else "Ver promos del sistema que no marcaste ($ocultasTotal)")
                 }
             }
             HorizontalDivider()

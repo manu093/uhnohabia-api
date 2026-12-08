@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sharedshoppinglists.app.data.local.OwnPromosStore
-import com.sharedshoppinglists.app.data.local.PaymentMethodsStore
 import com.sharedshoppinglists.app.data.remote.SepaCatalogClient
 import com.sharedshoppinglists.app.data.remote.TourApiClient
 import com.sharedshoppinglists.app.data.remote.PromoBancaria
@@ -112,8 +111,10 @@ class TourViewModel @Inject constructor(
                 val req = TourRequest(
                     items = s.activeItems,
                     dia = s.dia,
-                    mediosPagoIds = PaymentMethodsStore.getSelectedIds(context).toList(),
-                    tarjetasSeleccionadas = PaymentMethodsStore.getCardSelections(context).mapKeys { it.key.toString() },
+                    // Solo cuentan las promos que se ven en esta pantalla (tuyas o "La tengo"):
+                    // los medios de pago del comparador no se suman en silencio.
+                    mediosPagoIds = emptyList(),
+                    tarjetasSeleccionadas = emptyMap(),
                     promosPropias = s.promos,
                     promosIds = s.activeDbIds.mapNotNull { it.toIntOrNull() },
                     cadenas = chainPrefs.getStringSet("selected_chains", null)?.toList() ?: emptyList(),

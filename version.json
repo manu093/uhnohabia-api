@@ -1,6 +1,6 @@
 {
-  "versionCode": 31,
-  "versionName": "1.8.6",
-  "releaseNotes": "Tour de compras: ahora elegis a que supers ir entre los que tienen promo el dia elegido (por ejemplo Changomas, DIA y Coto) y marcas 'La tengo' en las promos bancarias que tenes. Cada super muestra como pagar: cuanto con cada medio de pago y cuanto ahorras.",
+  "versionCode": 32,
+  "versionName": "1.8.7",
+  "releaseNotes": "Tour de compras: solo usa tus promos y las que marcaste con 'La tengo' (ya no suma medios de pago de otras pantallas). Las promos del sistema que no tenes quedan ocultas, y hay un boton para cargar tu promo (ej: Naranja X).",
   "forceUpdate": false
 }
