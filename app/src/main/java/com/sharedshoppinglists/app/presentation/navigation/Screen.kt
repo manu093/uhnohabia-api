@@ -37,4 +37,7 @@ sealed class Screen(val route: String) {
     data object ListPrep : Screen("list_prep/{listId}") {
         fun createRoute(listId: String): String = "list_prep/$listId"
     }
+    data object Tour : Screen("tour/{listId}") {
+        fun createRoute(listId: String): String = "tour/$listId"
+    }
 }

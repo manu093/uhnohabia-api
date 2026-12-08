@@ -74,7 +74,8 @@ fun ShoppingListDetailScreen(
     sharedListViewModel: SharedListViewModel,
     listId: String, listName: String, isShared: Boolean,
     onBack: () -> Unit, onCopyLink: (String) -> Unit = {},
-    onManualComparator: (String) -> Unit = {}, onOptimize: (String) -> Unit = {}, onShoppingMode: (String) -> Unit = {}
+    onManualComparator: (String) -> Unit = {}, onOptimize: (String) -> Unit = {}, onShoppingMode: (String) -> Unit = {},
+    onTour: (String) -> Unit = {}
 ) {
     val products by viewModel.products.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -142,6 +143,11 @@ fun ShoppingListDetailScreen(
                                 Icon(Icons.Default.MoreVert, contentDescription = "Más opciones")
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Tour de compras (varios súper)") },
+                                    onClick = { showMenu = false; onTour(listId) },
+                                    leadingIcon = { Icon(Icons.Default.Route, contentDescription = null) }
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Optimizar precios") },
                                     onClick = { showMenu = false; onOptimize(listId) },

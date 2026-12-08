@@ -125,6 +125,7 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                 },
                 onManualComparator = { navController.navigate(Screen.ManualComparator.createRoute(it)) },
                 onOptimize = { navController.navigate(Screen.ListPrep.createRoute(it)) },
+                onTour = { navController.navigate(Screen.Tour.createRoute(it)) },
                 onShoppingMode = { navController.navigate(Screen.ShoppingMode.createRoute(it, entry.arguments?.getString("listName") ?: "")) })
         }
 
@@ -224,6 +225,13 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
             val vm: ListPrepViewModel = hiltViewModel()
             ListPrepScreen(viewModel = vm, listId = entry.arguments?.getString("listId") ?: "",
                 onBack = { navController.popBackStack() })
+        }
+        composable(route = Screen.Tour.route, arguments = listOf(
+            navArgument("listId") { type = NavType.StringType }
+        )) { entry ->
+            val vm: com.sharedshoppinglists.app.presentation.tour.TourViewModel = hiltViewModel()
+            com.sharedshoppinglists.app.presentation.tour.TourScreen(viewModel = vm,
+                listId = entry.arguments?.getString("listId") ?: "", onBack = { navController.popBackStack() })
         }
     }
 }

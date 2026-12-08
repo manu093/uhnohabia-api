@@ -1,6 +1,6 @@
 {
-  "versionCode": 29,
-  "versionName": "1.8.4",
-  "releaseNotes": "Compartir listas arreglado: invitar por email ahora funciona (sin importar mayusculas) y el link de invitacion abre la app y te une a la lista. Las invitaciones aparecen al volver a la pantalla de listas.",
+  "versionCode": 30,
+  "versionName": "1.8.5",
+  "releaseNotes": "Nuevo: Tour de compras. Desde el menu de la lista, la app reparte tus productos entre varios supermercados para aprovechar los topes de descuento de tus promos (por ejemplo 25% con tope $9.500 = hasta $38.000 en cada super) y te dice cuanto vas a gastar en cada uno. Carga tus promos en 'Mis promos' y refina: elegi el dia, la cantidad de supers, saca un super, cambia marca o cantidad, o fija donde comprar cada producto.",
   "forceUpdate": false
 }
