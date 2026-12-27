@@ -37,7 +37,7 @@ python -m venv .venv
 ## Android
 
 Requiere `app/google-services.json` y, para release, `keystore.properties` (ninguno se versiona).
-Para compilar usá JDK 17 o 21. La URL del backend se puede cambiar con `-PapiBaseUrl=https://...`.
+Para compilar usá JDK 21 (AGP 9.5, Gradle 9.9). La URL del backend se puede cambiar con `-PapiBaseUrl=https://...`.
 
 ## Funcionalidades principales
 
@@ -82,7 +82,7 @@ un deploy en `ERROR` (ej. "Hypervisor was unable to start instances") se arregla
 ## Publicar una versión (OTA)
 
 1. Editá solo `version.json` (versionCode +1, versionName, releaseNotes).
-2. `./gradlew testDebugUnitTest assembleRelease` (con JDK 17/21; Gradle 8.9 no corre con JDK 25).
+2. `./gradlew testDebugUnitTest lintRelease assembleRelease` (JDK 21; AGP 9.5 + Gradle 9.9, compileSdk 37.2 instalado en el SDK).
 3. Verificá la firma: `apksigner verify --print-certs app/build/outputs/apk/release/*.apk`
    (SHA-256 `62a0c3bf…c40db0`; si cambia, la actualización OTA no instala).
 4. Commit + push a `main` (el backend toma el nuevo `version.json`).
