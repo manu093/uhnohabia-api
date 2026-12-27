@@ -1,5 +1,11 @@
 # Changelog - Uh No Habia
 
+## v1.8.9
+- Listas compartidas en vivo (listener de Firestore mientras la lista está abierta).
+- Borrados y tildes sin conexión ya no se pierden ni reaparecen; el widget también sincroniza.
+- Montos con formato argentino en todas las pantallas; contadores de lista siempre al día.
+- targetSdk 36 (requisito de Play), AGP 8.13 / Gradle 8.14; APK de 32 a 20 MB.
+
 ## v1.8.8
 - Promos de DIA leídas automáticamente de su web (incluye Naranja X los martes, por plan).
 - Promos propias con "un solo tope para todos los súper" (tope compartido); el tour lo reparte.
