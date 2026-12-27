@@ -234,7 +234,7 @@ def scrape_vtex_store(cadena, base_url):
 def scrape_coto():
     """Scrape Coto via their Endeca/ATG JSON API with broad vowel searches for full coverage."""
     log.info("=== Scraping Coto ===")
-    COTO_BASE = "https://www.cotodigital.com.ar/sitios/cdigi/browse"
+    COTO_BASE = "https://www.coto.com.ar/sitios/cdigi/browse"
 
     # Use single-letter and common prefix searches to cover the entire catalog
     # Coto's Endeca returns up to ~1000 results per search with pagination
@@ -339,8 +339,16 @@ def _find_all_attrs(obj, depth=0):
     return results
 
 
-def cleanup_db():
-    """Remove invalid products and fix price anomalies."""
+# Minimo de productos guardados en la corrida para considerar que una cadena se scrapeo bien.
+MIN_OK_PER_CHAIN = 300
+
+
+def cleanup_db(ok_chains=()):
+    """Remove invalid products and fix price anomalies.
+
+    Solo borra productos viejos de las cadenas que se scrapearon bien en esta corrida: si una
+    web falla o bloquea, se conserva su catalogo anterior en vez de vaciarlo.
+    """
     log.info("Running DB cleanup...")
     cn = pg(); cr = cn.cursor()
     cr.execute("DELETE FROM vtex_productos WHERE precio < 100")
@@ -354,8 +362,10 @@ def cleanup_db():
     cr.execute("UPDATE vtex_productos SET precio_lista = precio WHERE precio_lista > precio * 3")
     log.info(f"  Fixed ListPrice for {cr.rowcount} products")
     # Remove products not updated in 7 days (likely discontinued)
-    cr.execute("DELETE FROM vtex_productos WHERE updated_at < NOW() - INTERVAL '7 days'")
-    log.info(f"  Removed {cr.rowcount} stale products (>7 days old)")
+    if ok_chains:
+        cr.execute("DELETE FROM vtex_productos WHERE updated_at < NOW() - INTERVAL '3 days' AND cadena = ANY(%s)",
+                   (list(ok_chains),))
+        log.info(f"  Removed {cr.rowcount} stale products (>3 days old) from {sorted(ok_chains)}")
     cn.commit()
     cr.execute("SELECT COUNT(*) FROM vtex_productos")
     total = cr.fetchone()[0]
@@ -373,21 +383,25 @@ def main():
     log.info("========== FULL CATALOG SCRAPER START ==========")
 
     grand_total = 0
+    counts = {}
     for cadena, base_url in VTEX_STORES.items():
         try:
-            count = scrape_vtex_store(cadena, base_url)
-            grand_total += count
+            counts[cadena] = scrape_vtex_store(cadena, base_url)
         except Exception as e:
             log.error(f"Failed to scrape {cadena}: {e}")
         time.sleep(2)
 
     try:
-        coto_count = scrape_coto()
-        grand_total += coto_count
+        counts["Coto"] = scrape_coto()
     except Exception as e:
         log.error(f"Failed to scrape Coto: {e}")
 
-    total_in_db = cleanup_db()
+    grand_total = sum(counts.values())
+    ok_chains = {c for c, n in counts.items() if n >= MIN_OK_PER_CHAIN}
+    failed = sorted((set(VTEX_STORES) | {"Coto"}) - ok_chains)
+    if failed:
+        log.error(f"Cadenas con pocos o ningun producto (se conserva su catalogo anterior): {failed}")
+    total_in_db = cleanup_db(ok_chains)
 
     duration = time.time() - start
     log.info(f"========== DONE: {grand_total} products scraped, {total_in_db} in DB, took {duration:.0f}s ==========")
@@ -398,8 +412,12 @@ def main():
         cr.execute("INSERT INTO scraper_runs (duration,products,prices) VALUES (%s,%s,%s)",
                    (duration, grand_total, grand_total))
         cn.commit(); cr.close(); cn.close()
-    except:
-        pass
+    except Exception as e:
+        log.warning(f"No se pudo guardar scraper_runs: {e}")
+
+    # Falla visible (p. ej. en GitHub Actions) si alguna cadena no se pudo scrapear.
+    if failed:
+        sys.exit(2)
 
 
 if __name__ == "__main__":

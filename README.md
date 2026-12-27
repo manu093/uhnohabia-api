@@ -6,7 +6,7 @@ App Android de listas de compras compartidas con comparador de precios para Arge
 |---|---|
 | `app/` | App Android (Kotlin, Compose, Room, Firebase, Hilt) |
 | `main.py` + `api/` | Backend FastAPI (catálogo de precios, optimizador, voz, vinculación de Alexa) |
-| `scraper/` | Scraper standalone del catálogo completo (cron 6 y 20 h) |
+| `scraper/` | Scraper del catálogo completo; corre en GitHub Actions (`.github/workflows/scraper.yml`, 6 y 20 h) |
 | `alexa/`, `assistant/` | Modelos de interacción de Alexa / Google Assistant |
 | `version.json` | **Versión única** de la app: la lee Gradle y el endpoint `/app/version` |
 
@@ -61,6 +61,15 @@ Tabla `promos_bancarias` (columnas `clave` única y `fuente`):
   todos los días 07:30 (`refresh_web_promos`). Reemplazan a las de semilla de esa cadena.
 - Coto, Changomas y Naranja X renderizan con JS y no se pueden leer así: esas promos el usuario
   las carga como propias desde el tour.
+
+## Precios: scraper y verificación
+
+- `scraper/load_full_catalog.py` recorre el catálogo completo (VTEX: DIA, Jumbo, Disco, Carrefour,
+  Changomas; Coto por su buscador en `www.coto.com.ar`). Corre en GitHub Actions dos veces por día
+  con el secreto `DATABASE_URL`; también se puede lanzar a mano (Actions → Actualizar precios → Run).
+  Si una cadena trae menos de 300 productos se conserva su catálogo anterior y la corrida falla.
+- `scripts/verificar_precios.py` toma una muestra por cadena y compara con el precio que muestra hoy
+  cada web (sin credenciales). Corre después de cada scrapeo; el reporte queda en el resumen del job.
 
 ## Deploy (Koyeb)
 

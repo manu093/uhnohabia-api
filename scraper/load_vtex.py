@@ -162,7 +162,7 @@ print(f"Total: {total}")
 print("\nLoading Coto...")
 import json as _json
 coto_count = 0
-COTO_BASE = "https://www.cotodigital.com.ar/sitios/cdigi/browse"
+COTO_BASE = "https://www.coto.com.ar/sitios/cdigi/browse"
 for term in TERMS:
     try:
         r = requests.get(COTO_BASE, params={

@@ -3,7 +3,7 @@ import os, psycopg2, requests, time, json
 
 DB = os.environ.get("DATABASE_URL", "")
 HEADERS = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-COTO_BASE = "https://www.cotodigital.com.ar/sitios/cdigi/browse"
+COTO_BASE = "https://www.coto.com.ar/sitios/cdigi/browse"
 TERMS = [
     "leche entera", "leche descremada", "leche larga vida", "leche UAT",
     "leche chocolatada", "leche en polvo", "arroz", "arroz doble carolina",

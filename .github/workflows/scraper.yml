@@ -1,0 +1,38 @@
+name: Actualizar precios
+
+# Scraper del catalogo completo (scraper/load_full_catalog.py) + verificacion contra las webs.
+# Reemplaza al contenedor de cron que nunca quedo desplegado. Necesita el secreto DATABASE_URL.
+on:
+  schedule:
+    - cron: "0 9 * * *"   # 06:00 Argentina
+    - cron: "0 23 * * *"  # 20:00 Argentina
+  workflow_dispatch:
+
+concurrency:
+  group: scraper
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r scraper/requirements.txt
+
+      - name: Scrapear catalogo
+        working-directory: scraper
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python load_full_catalog.py
+
+      - name: Verificar precios contra las webs
+        if: always()
+        run: |
+          echo '## Verificación de precios' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          PYTHONIOENCODING=utf-8 python scripts/verificar_precios.py --por-cadena 25 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
