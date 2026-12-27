@@ -381,6 +381,12 @@ def cleanup_db(ok_chains=()):
 def main():
     start = time.time()
     log.info("========== FULL CATALOG SCRAPER START ==========")
+    # Fallar rapido si la base no anda: sin esto scrapea una hora para nada.
+    try:
+        conn = pg(); conn.cursor().execute("SELECT 1"); conn.close()
+    except Exception as e:
+        log.error(f"No se puede conectar a la base (revisar DATABASE_URL): {e}")
+        sys.exit(1)
 
     grand_total = 0
     counts = {}
