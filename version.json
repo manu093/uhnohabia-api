@@ -1,6 +1,6 @@
 {
-  "versionCode": 34,
-  "versionName": "1.8.9",
-  "releaseNotes": "Listas compartidas en vivo: los cambios de los demas aparecen al instante. Lo que borras o tildas sin internet ya no se pierde ni vuelve a aparecer, y lo que tildas desde el widget se sincroniza. Montos con separador de miles, contadores de cada lista al dia, mejor aviso si falla el login con Google y app mas liviana (20 MB).",
+  "versionCode": 35,
+  "versionName": "1.9.0",
+  "releaseNotes": "App mas rapida y liviana: pesa 12 MB (antes 32), arranca y se desliza mas fluido, y esta actualizada a las ultimas versiones de Android y sus librerias.",
   "forceUpdate": false
 }

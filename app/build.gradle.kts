@@ -1,11 +1,9 @@
 import groovy.json.JsonSlurper
-import java.io.FileInputStream
 import java.net.URI
 import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services)
     alias(libs.plugins.hilt)
@@ -16,13 +14,16 @@ plugins {
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
-        load(FileInputStream(keystorePropertiesFile))
+        load(providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties")).asText.get().reader())
     }
 }
 
 // Version unica compartida con el backend (/app/version lee el mismo archivo).
 @Suppress("UNCHECKED_CAST")
-val appVersion = JsonSlurper().parse(rootProject.file("version.json")) as Map<String, Any>
+// Se lee con providers.fileContents para que el configuration cache detecte cambios en el archivo.
+val appVersion = JsonSlurper().parseText(
+    providers.fileContents(rootProject.layout.projectDirectory.file("version.json")).asText.get()
+) as Map<String, Any>
 
 // URL del backend; se puede sobreescribir con -PapiBaseUrl=... o en gradle.properties.
 val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
@@ -30,7 +31,11 @@ val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
 
 android {
     namespace = "com.sharedshoppinglists.app"
-    compileSdk = 36
+    // Compose 1.13 pide compilar contra 37.1+. targetSdk sigue en 36 (requisito de Play) hasta
+    // probar los cambios de comportamiento de Android 17.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.sharedshoppinglists.app"
@@ -79,24 +84,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
-    lint {
-        // El detector de lifecycle 2.9 crashea con el analizador de Kotlin de AGP 8.7
-        // ("KaCallableMemberCall, but interface was expected"). La app no usa MutableLiveData.
-        disable += "NullSafeMutableLiveData"
-    }
 }
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.generateKotlin", "true")
 }
 
 tasks.withType<Test> {
@@ -143,8 +140,7 @@ dependencies {
     // OkHttp
     implementation(libs.okhttp)
 
-    // ML Kit Barcode Scanning
-    implementation(libs.mlkit.barcode.scanning)
+    // Escaner de codigos de Google Play Services (sin modelo embebido ni permiso de camara)
     implementation(libs.play.services.code.scanner)
 
     // Hilt
@@ -166,21 +162,17 @@ dependencies {
     testImplementation(libs.kotest.runner.junit5)
     testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.kotest.property)
-    testImplementation(libs.kotest.framework.datatest)
 
     // Testing - MockK
     testImplementation(libs.mockk)
 
-    // Testing - JUnit 5
-    testImplementation(libs.junit5.api)
-    testRuntimeOnly(libs.junit5.engine)
+    // Testing - JUnit
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 
     // Testing - Coroutines
     testImplementation(libs.kotlinx.coroutines.test)
 
-    // Testing - Room
-    testImplementation(libs.androidx.room.testing)
-
     // Testing - org.json (Android framework stub for unit tests)
-    testImplementation("org.json:json:20231013")
+    testImplementation("org.json:json:20261213")
 }

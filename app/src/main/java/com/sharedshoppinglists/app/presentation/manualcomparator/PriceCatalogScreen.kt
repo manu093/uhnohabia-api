@@ -23,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -91,7 +92,7 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
                     OutlinedTextField(value = cadenaDisplay, onValueChange = {}, readOnly = true,
                         label = { Text("Cadena") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(cadenaExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable))
+                        modifier = Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable))
                     ExposedDropdownMenu(expanded = cadenaExpanded, onDismissRequest = { cadenaExpanded = false }) {
                         DropdownMenuItem(text = { Text("Todos") }, onClick = { cadenaDisplay = "Todos"; viewModel.setFilterCadena(null); cadenaExpanded = false })
                         cadenas.forEach { c ->

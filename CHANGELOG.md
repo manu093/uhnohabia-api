@@ -1,5 +1,11 @@
 # Changelog - Uh No Habia
 
+## v1.9.0
+- AGP 9.5 (Kotlin integrado), Gradle 9.9, Kotlin 2.4, KSP 2.3, compileSdk 37.2 (targetSdk 36).
+- Librerias al dia: Compose BOM 2026.12, Room 2.8 (codigo Kotlin), Hilt 2.61, Firebase BoM 35, OkHttp 5, WorkManager 2.12, Kotest 6.
+- Saco ML Kit embebido (no se usaba; el escaner es el de Play Services): APK de 20 a 12 MB.
+- Perfil de compilacion para el codigo de la app (arranque y scroll mas fluidos).
+
 ## v1.8.9
 - Listas compartidas en vivo (listener de Firestore mientras la lista está abierta).
 - Borrados y tildes sin conexión ya no se pierden ni reaparecen; el widget también sincroniza.

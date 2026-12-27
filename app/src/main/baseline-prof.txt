@@ -1,0 +1,5 @@
+# Perfil de la app: Android precompila (AOT) todo el codigo propio al instalar.
+# La app es chica (~14k lineas), asi que el costo en espacio es minimo y el arranque y el
+# scroll de las listas no pasan por el interprete/JIT. Los perfiles de Compose, Room, etc.
+# vienen incluidos en sus librerias.
+HSPLcom/sharedshoppinglists/app/**;->**(**)**

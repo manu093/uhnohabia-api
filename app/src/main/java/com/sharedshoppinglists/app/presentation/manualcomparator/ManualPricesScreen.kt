@@ -27,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ fun ManualPricesScreen(
 ) {
     val prices by viewModel.pricesForSupermarket.collectAsStateWithLifecycle()
     val priceHistory by viewModel.priceHistory.collectAsStateWithLifecycle()
+    val supermarkets by viewModel.supermarkets.collectAsStateWithLifecycle()
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var showHistoryFor by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -112,7 +114,7 @@ fun ManualPricesScreen(
     }
 
     showHistoryFor?.let { name ->
-        PriceHistoryDialog(name, priceHistory, viewModel.supermarkets.value,
+        PriceHistoryDialog(name, priceHistory, supermarkets,
             onDismiss = { showHistoryFor = null; viewModel.clearPriceHistory() })
     }
 }
@@ -164,7 +166,7 @@ private fun AddPriceDialog(viewModel: ManualComparatorViewModel, onDismiss: () -
                 ExposedDropdownMenuBox(expanded = expanded && filtered.isNotEmpty(), onExpandedChange = { expanded = it }) {
                     OutlinedTextField(value = productName, onValueChange = { productName = it; expanded = true },
                         label = { Text("Producto") }, placeholder = { Text("Ej: Leche La Serenísima 1L") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable))
+                        singleLine = true, modifier = Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable))
                     ExposedDropdownMenu(expanded = expanded && filtered.isNotEmpty(), onDismissRequest = { expanded = false }) {
                         filtered.take(5).forEach { s -> DropdownMenuItem(text = { Text(s) }, onClick = { productName = s; expanded = false }) }
                     }

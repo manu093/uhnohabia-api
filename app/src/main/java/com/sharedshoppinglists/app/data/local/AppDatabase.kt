@@ -155,7 +155,7 @@ abstract class AppDatabase : RoomDatabase() {
                     val id = UUID.randomUUID().toString()
                     db.execSQL(
                         "INSERT INTO custom_categories (id, name, emoji, sortOrder) VALUES (?, ?, ?, ?)",
-                        arrayOf(id, name, emoji, order)
+                        arrayOf<Any>(id, name, emoji, order)
                     )
                 }
             }
