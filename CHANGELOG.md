@@ -1,5 +1,48 @@
 # Changelog - Uh No Habia
 
+## v1.8.8
+- Promos de DIA leídas automáticamente de su web (incluye Naranja X los martes, por plan).
+- Promos propias con "un solo tope para todos los súper" (tope compartido); el tour lo reparte.
+
+## v1.8.7
+- El tour usa solo promos propias o marcadas "La tengo"; las demás quedan ocultas tras un botón.
+- Botón "Cargar mi promo" cuando no hay promo propia para el día.
+
+## v1.8.6
+- Tour: elegir los súper con promo del día y ver cómo pagar en cada uno.
+
+## v1.8.5
+- Tour de compras: repartir la lista entre varios súper con estimado de gasto por súper.
+
+## v1.8.4
+- Compartir listas arreglado (por email y por enlace).
+
+## v1.8.3
+- Alexa usa la última lista modificada si no se le indica cuál.
+
+## v1.8.2
+- Eliminar/renombrar listas desde el menú. Alexa: "mi súper" y elección de lista.
+
+## v1.8.1
+- Alexa mejorada y fix de sincronización de productos agregados por voz.
+
+## v1.8.0
+- Importar lista con categoría, emoji y cantidad automáticos.
+
+## v1.7.x
+- 1.7.9: modo oscuro automático + limpieza de navegación.
+- 1.7.8: escáner en vivo, reconexión del comparador manual y afinidad.
+- 1.7.7: fixes de lógica, sync, UI y seguridad.
+- 1.7.6: login/registro renovados, iconos nuevos en comparador y catálogo.
+- 1.7.5: rediseño (barra inferior, accesos rápidos) + fecha de actualización de precios.
+- 1.7.0–1.7.3: rediseño completo, tema naranja, emojis en toda la app, logo nuevo.
+
+## v1.3.0 – v1.6.0
+- 1.6.0: optimizaciones de rendimiento.
+- 1.5.x: rediseño de Ajustes, caché persistente de imágenes, fixes del tema Moderno.
+- 1.4.x: tema Moderno con imágenes de productos, rediseño de Apariencia y Preferencias, OTA.
+- 1.3.0: rediseño UI principal y detalle, tema Fresh.
+
 ## v1.2.0 (14 Abril 2026)
 
 ### Limpieza y optimizacion

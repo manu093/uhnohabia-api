@@ -39,4 +39,52 @@ python -m venv .venv
 Requiere `app/google-services.json` y, para release, `keystore.properties` (ninguno se versiona).
 Para compilar usá JDK 17 o 21. La URL del backend se puede cambiar con `-PapiBaseUrl=https://...`.
 
-Para publicar una versión nueva, editá solo `version.json` (versionCode, versionName, releaseNotes).
+## Funcionalidades principales
+
+- **Listas compartidas** (Firestore): por email o por enlace (`/share/lists/{id}/link`).
+- **Importar lista** desde texto: categoría, emoji y cantidad automáticos.
+- **Comparador / optimizador** de precios por cadena con promos bancarias (`api/optimizer.py`).
+- **Tour de compras** (`api/tour.py`, `POST /catalog/tour`): reparte la lista entre varios súper
+  para aprovechar los topes de reintegro. Búsqueda local sobre subconjuntos de cadenas; los topes
+  por súper son cóncavos y los **topes compartidos** (un solo tope para todas las cadenas, ej.
+  Naranja X semanal) se reparten sobre el plan completo.
+  - En el tour solo se usan las promos propias del usuario y las del sistema marcadas "La tengo";
+    no se usan los medios de pago guardados en el comparador.
+- **Alexa** (`alexa/`, `api/routers/voice.py`): agregar productos por voz; si no se dice la lista,
+  usa la última modificada.
+
+### Promos del sistema
+
+Tabla `promos_bancarias` (columnas `clave` única y `fuente`):
+- `semilla`: carga inicial manual (`PROMOS_SEMILLA`).
+- `dia_web`: leídas de la página de medios de pago de DIA (`api/promo_sources.py`), al arrancar y
+  todos los días 07:30 (`refresh_web_promos`). Reemplazan a las de semilla de esa cadena.
+- Coto, Changomas y Naranja X renderizan con JS y no se pueden leer así: esas promos el usuario
+  las carga como propias desde el tour.
+
+## Deploy (Koyeb)
+
+App `colonial-albertine`, servicio `uhnohabia-api`, plan gratis. Se construye con el `Dockerfile`
+desde el repo `manu093/uhnohabia-api` (rama `main`); cada push a `main` despliega solo.
+Las variables de entorno se cargan en el panel de Koyeb (nunca en el repo).
+
+```bash
+koyeb service list
+koyeb deployment list
+koyeb service logs colonial-albertine/uhnohabia-api -t runtime   # o -t build
+koyeb service redeploy colonial-albertine/uhnohabia-api
+```
+
+Plan gratis: la instancia se duerme sin tráfico (el primer pedido tarda) y los redeploys pueden
+quedar en cola un rato. Si todo da 404 / "no se pudo conectar", revisar `koyeb deployment list`:
+un deploy en `ERROR` (ej. "Hypervisor was unable to start instances") se arregla con un redeploy.
+
+## Publicar una versión (OTA)
+
+1. Editá solo `version.json` (versionCode +1, versionName, releaseNotes).
+2. `./gradlew testDebugUnitTest assembleRelease` (con JDK 17/21; Gradle 8.9 no corre con JDK 25).
+3. Verificá la firma: `apksigner verify --print-certs app/build/outputs/apk/release/*.apk`
+   (SHA-256 `62a0c3bf…c40db0`; si cambia, la actualización OTA no instala).
+4. Commit + push a `main` (el backend toma el nuevo `version.json`).
+5. `gh release create vX.Y.Z UhNoHabia.apk --target main`.
+6. Comprobá que `/app/version` devuelve la versión nueva y que su `apkUrl` responde 200.
