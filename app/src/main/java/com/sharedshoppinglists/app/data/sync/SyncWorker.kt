@@ -18,7 +18,7 @@ class SyncWorker(
             val firestore = FirebaseFirestore.getInstance()
             val networkMonitor = ConnectivityNetworkMonitor(applicationContext)
             val syncManager = OfflineSyncManager(
-                db.shoppingListDao(), db.productDao(), firestore, networkMonitor
+                db.shoppingListDao(), db.productDao(), db.pendingDeleteDao(), firestore, networkMonitor
             )
             syncManager.syncPendingChanges()
             Result.success()

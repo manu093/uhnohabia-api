@@ -1,461 +1,373 @@
 package com.sharedshoppinglists.app.data.repository
 
+import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.QuerySnapshot
 import com.sharedshoppinglists.app.data.local.dao.CustomCategoryDao
+import com.sharedshoppinglists.app.data.local.dao.PendingDeleteDao
 import com.sharedshoppinglists.app.data.local.dao.ProductDao
 import com.sharedshoppinglists.app.data.local.dao.ShoppingListDao
 import com.sharedshoppinglists.app.data.local.entity.CustomCategoryEntity
+import com.sharedshoppinglists.app.data.local.entity.PendingDeleteEntity
 import com.sharedshoppinglists.app.data.local.entity.ProductEntity
 import com.sharedshoppinglists.app.data.local.entity.ShoppingListEntity
 import com.sharedshoppinglists.app.data.local.mapper.toDomain
 import com.sharedshoppinglists.app.data.local.mapper.toEntity
 import com.sharedshoppinglists.app.data.network.NetworkMonitor
+import com.sharedshoppinglists.app.data.sync.OfflineSyncManager
+import com.sharedshoppinglists.app.data.sync.OfflineSyncManager.Companion.LISTS_COLLECTION
+import com.sharedshoppinglists.app.data.sync.OfflineSyncManager.Companion.PRODUCTS_SUBCOLLECTION
 import com.sharedshoppinglists.app.domain.model.Product
 import com.sharedshoppinglists.app.domain.model.ShoppingList
 import com.sharedshoppinglists.app.domain.repository.ShoppingListRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
+/**
+ * Room es la fuente de verdad de la UI. Firestore se sincroniza asi:
+ * - Lectura: un listener en vivo mientras la pantalla observa las listas o los productos.
+ *   Firestore cobra la consulta completa al engancharse y despues solo los documentos que
+ *   cambian (antes se hacia un get() completo cada vez que se abria una lista).
+ * - Escritura: primero local con pendingSync = true; se sube en segundo plano y se limpia el
+ *   flag al confirmar. Lo que no se pudo subir lo reintenta [OfflineSyncManager].
+ * - Borrado: queda registrado en pending_deletes hasta que Firestore lo confirma, para que
+ *   lo borrado sin conexion no vuelva a bajar.
+ */
 class ShoppingListRepositoryImpl @Inject constructor(
     private val shoppingListDao: ShoppingListDao,
     private val productDao: ProductDao,
     private val customCategoryDao: CustomCategoryDao,
+    private val pendingDeleteDao: PendingDeleteDao,
     private val firestore: FirebaseFirestore,
     private val networkMonitor: NetworkMonitor,
     private val externalScope: CoroutineScope
 ) : ShoppingListRepository {
 
-    override suspend fun createList(name: String, ownerId: String, emoji: String): Result<ShoppingList> {
-        return try {
-            val now = Instant.now()
-            val list = ShoppingList(
-                id = UUID.randomUUID().toString(),
-                name = name,
-                ownerId = ownerId,
-                members = listOf(ownerId),
-                isShared = false,
-                emoji = emoji,
-                createdAt = now,
-                updatedAt = now
-            )
-            val isOnline = networkMonitor.isCurrentlyOnline()
-            shoppingListDao.insert(list.toEntity(pendingSync = !isOnline))
+    /** Ultima vez que se subio updatedAt de cada lista (para no escribir en cada tilde). */
+    private val lastRemoteTouch = ConcurrentHashMap<String, Long>()
 
-            if (isOnline) {
-                syncListToFirestore(list)
-            }
+    // ---------- Listas ----------
 
-            Result.success(list)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    override suspend fun createList(name: String, ownerId: String, emoji: String): Result<ShoppingList> = runCatching {
+        val now = Instant.now()
+        val list = ShoppingList(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            ownerId = ownerId,
+            members = listOf(ownerId),
+            isShared = false,
+            emoji = emoji,
+            createdAt = now,
+            updatedAt = now
+        )
+        val entity = list.toEntity(pendingSync = true)
+        shoppingListDao.insert(entity)
+        pushList(entity, isNew = true)
+        list
     }
 
-    override suspend fun renameList(listId: String, newName: String): Result<Unit> {
-        return try {
-            val entity = shoppingListDao.getById(listId) ?: return Result.failure(Exception("List not found"))
-            shoppingListDao.update(entity.copy(name = newName, updatedAt = Instant.now().toEpochMilli()))
-            if (networkMonitor.isCurrentlyOnline()) {
-                firestore.collection(LISTS_COLLECTION).document(listId)
-                    .update(mapOf("name" to newName, "updatedAt" to Instant.now().toEpochMilli()))
-                    .await()
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    override suspend fun renameList(listId: String, newName: String): Result<Unit> =
+        editList(listId) { it.copy(name = newName) }
+
+    override suspend fun updateListEmoji(listId: String, emoji: String): Result<Unit> =
+        editList(listId) { it.copy(emoji = emoji) }
+
+    private suspend fun editList(listId: String, change: (ShoppingListEntity) -> ShoppingListEntity): Result<Unit> = runCatching {
+        val entity = shoppingListDao.getById(listId) ?: throw IllegalStateException("List not found")
+        val updated = change(entity).copy(updatedAt = Instant.now().toEpochMilli(), pendingSync = true)
+        shoppingListDao.update(updated)
+        pushList(updated)
     }
 
-    override suspend fun deleteList(listId: String): Result<Unit> {
-        return try {
-            // Remove locally
-            productDao.deleteByListId(listId)
-            shoppingListDao.deleteById(listId)
-
-            if (networkMonitor.isCurrentlyOnline()) {
-                val listDoc = firestore.collection(LISTS_COLLECTION).document(listId).get().await()
-                if (listDoc.exists()) {
-                    @Suppress("UNCHECKED_CAST")
-                    val members = listDoc.get("members") as? List<String> ?: emptyList()
-                    val ownerId = listDoc.getString("ownerId") ?: ""
-
-                    if (members.size <= 1) {
-                        // Only member or owner alone: delete entirely
-                        firestore.collection(LISTS_COLLECTION).document(listId).delete().await()
-                    } else {
-                        // Shared list: remove this user from members, add notification
-                        val currentUserId = members.find { it != ownerId } ?: ownerId
-                        // Try to figure out who is deleting based on who's NOT the remaining members
-                        // We remove the current user from members
-                        val updatedMembers = members.toMutableList()
-                        // We need the userId - get from auth
-                        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-                        val userId = auth.currentUser?.uid ?: ""
-                        val userName = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
-                            ?: auth.currentUser?.email?.substringBefore("@")
-                            ?: "Alguien"
-
-                        if (userId.isNotBlank()) {
-                            updatedMembers.remove(userId)
-                            val updates = mutableMapOf<String, Any>(
-                                "members" to updatedMembers
-                            )
-                            if (updatedMembers.size <= 1) {
-                                updates["isShared"] = false
-                            }
-                            firestore.collection(LISTS_COLLECTION).document(listId).update(updates).await()
-
-                            // Create a notification for remaining members
-                            val listName = listDoc.getString("name") ?: "una lista"
-                            for (memberId in updatedMembers) {
-                                firestore.collection("notifications").document().set(
-                                    mapOf(
-                                        "userId" to memberId,
-                                        "message" to "$userName eliminó la lista \"$listName\" de su dispositivo",
-                                        "type" to "member_left",
-                                        "listId" to listId,
-                                        "read" to false,
-                                        "createdAt" to System.currentTimeMillis()
-                                    )
-                                ).await()
-                            }
-                        }
-                    }
-                }
-            }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    override fun getLists(userId: String): Flow<List<ShoppingList>> {
-        syncSharedListsFromFirestore(userId)
-        return shoppingListDao.getAll().map { entities ->
-            entities.map { it.toDomain() }
-        }
-    }
-
-    private fun syncSharedListsFromFirestore(userId: String) {
+    private fun pushList(entity: ShoppingListEntity, isNew: Boolean = false) {
+        if (!networkMonitor.isCurrentlyOnline()) return
         externalScope.launch {
             try {
-                if (!networkMonitor.isCurrentlyOnline()) return@launch
-                val sharedDocs = firestore.collection(LISTS_COLLECTION)
-                    .whereArrayContains("members", userId)
-                    .get()
-                    .await()
-
-                val remoteIds = mutableSetOf<String>()
-                for (doc in sharedDocs.documents) {
-                    val id = doc.id
-                    remoteIds.add(id)
-                    val remoteUpdatedAt = getTimestampMillis(doc, "updatedAt")
-                    val existing = shoppingListDao.getById(id)
-                    if (existing == null) {
-                        shoppingListDao.insert(ShoppingListEntity(
-                            id = id,
-                            name = doc.getString("name") ?: "",
-                            ownerId = doc.getString("ownerId") ?: "",
-                            isShared = doc.getBoolean("isShared") ?: false,
-                            emoji = doc.getString("emoji") ?: "",
-                            createdAt = getTimestampMillis(doc, "createdAt"),
-                            updatedAt = remoteUpdatedAt,
-                            pendingSync = false
-                        ))
-                    } else if (!existing.pendingSync && remoteUpdatedAt >= existing.updatedAt) {
-                        // Aplica cambios remotos que antes NO bajaban: renombrar, emoji, dejar de compartir.
-                        shoppingListDao.update(existing.copy(
-                            name = doc.getString("name") ?: existing.name,
-                            ownerId = doc.getString("ownerId") ?: existing.ownerId,
-                            isShared = doc.getBoolean("isShared") ?: existing.isShared,
-                            emoji = doc.getString("emoji") ?: existing.emoji,
-                            updatedAt = remoteUpdatedAt
-                        ))
-                    }
-                }
-
-                // Reconciliacion de borrado: una lista COMPARTIDA ya sincronizada que no vuelve
-                // en la consulta = te sacaron o la borraron -> borrar local. Conservador: solo
-                // shared + no pendingSync, para no tocar listas propias ni creadas offline.
-                for (local in shoppingListDao.getAllSync()) {
-                    if (local.isShared && !local.pendingSync && local.id !in remoteIds) {
-                        productDao.deleteByListId(local.id)
-                        shoppingListDao.deleteById(local.id)
-                    }
-                }
-            } catch (_: Exception) { }
+                OfflineSyncManager.syncListToFirestore(firestore, entity, isNew)
+                shoppingListDao.updatePendingSync(entity.id, false)
+                lastRemoteTouch[entity.id] = System.currentTimeMillis()
+            } catch (e: Exception) {
+                Log.w(TAG, "List ${entity.id} queda pendiente", e)
+            }
         }
     }
 
-    override fun getProducts(listId: String): Flow<List<Product>> {
-        syncProductsFromFirestore(listId)
-        return productDao.getByListId(listId).map { entities ->
-            entities.map { it.toDomain() }
+    override suspend fun deleteList(listId: String): Result<Unit> = runCatching {
+        productDao.deleteByListId(listId)
+        shoppingListDao.deleteById(listId)
+        pendingDeleteDao.deleteProductsOfList(listId)
+        pendingDeleteDao.insert(PendingDeleteEntity(listId, listId, PendingDeleteEntity.KIND_LIST))
+        if (networkMonitor.isCurrentlyOnline()) {
+            try {
+                OfflineSyncManager.deleteListRemote(firestore, listId)
+                pendingDeleteDao.deleteById(listId)
+            } catch (e: Exception) {
+                Log.w(TAG, "Borrado de lista $listId queda pendiente", e)
+            }
         }
     }
 
-    private fun syncProductsFromFirestore(listId: String) {
+    override fun getLists(userId: String): Flow<List<ShoppingList>> = channelFlow {
+        val snapshots = Channel<QuerySnapshot>(Channel.CONFLATED)
+        val registration = firestore.collection(LISTS_COLLECTION)
+            .whereArrayContains("members", userId)
+            .addSnapshotListener { snap, error ->
+                if (error != null) Log.w(TAG, "Listener de listas", error)
+                if (snap != null) snapshots.trySend(snap)
+            }
+        // Cada snapshot trae el resultado completo, asi que si llegan varios juntos alcanza con el ultimo.
+        launch(Dispatchers.IO) {
+            for (snap in snapshots) {
+                try { applyRemoteLists(snap) } catch (e: Exception) { Log.w(TAG, "applyRemoteLists", e) }
+            }
+        }
+        launch {
+            shoppingListDao.getAll().collect { entities -> send(entities.map { it.toDomain() }) }
+        }
+        awaitClose { registration.remove() }
+    }
+
+    private suspend fun applyRemoteLists(snap: QuerySnapshot) {
+        val deleted = pendingDeleteDao.idsOfKind(PendingDeleteEntity.KIND_LIST).toSet()
+        val remoteIds = mutableSetOf<String>()
+        for (doc in snap.documents) {
+            val id = doc.id
+            remoteIds.add(id)
+            if (id in deleted) continue
+            val remoteUpdatedAt = getTimestampMillis(doc, "updatedAt")
+            val existing = shoppingListDao.getById(id)
+            if (existing == null) {
+                shoppingListDao.insert(ShoppingListEntity(
+                    id = id,
+                    name = doc.getString("name") ?: "",
+                    ownerId = doc.getString("ownerId") ?: "",
+                    isShared = doc.getBoolean("isShared") ?: false,
+                    emoji = doc.getString("emoji") ?: "",
+                    createdAt = getTimestampMillis(doc, "createdAt"),
+                    updatedAt = remoteUpdatedAt,
+                    pendingSync = false
+                ))
+            } else if (!existing.pendingSync) {
+                val updated = existing.copy(
+                    name = if (remoteUpdatedAt >= existing.updatedAt) doc.getString("name") ?: existing.name else existing.name,
+                    emoji = if (remoteUpdatedAt >= existing.updatedAt) doc.getString("emoji") ?: existing.emoji else existing.emoji,
+                    ownerId = doc.getString("ownerId") ?: existing.ownerId,
+                    isShared = doc.getBoolean("isShared") ?: existing.isShared,
+                    updatedAt = maxOf(remoteUpdatedAt, existing.updatedAt)
+                )
+                if (updated != existing) shoppingListDao.update(updated)
+            }
+        }
+
+        // Una lista COMPARTIDA ya sincronizada que no vuelve del servidor = te sacaron o la
+        // borraron. Solo con datos del servidor: el cache puede estar incompleto.
+        if (snap.metadata.isFromCache) return
+        for (local in shoppingListDao.getAllSync()) {
+            if (local.isShared && !local.pendingSync && local.id !in remoteIds) {
+                productDao.deleteByListId(local.id)
+                shoppingListDao.deleteById(local.id)
+            }
+        }
+    }
+
+    // ---------- Productos ----------
+
+    override fun getProducts(listId: String): Flow<List<Product>> = channelFlow {
+        val snapshots = Channel<QuerySnapshot>(Channel.CONFLATED)
+        val registration = firestore.collection(LISTS_COLLECTION).document(listId)
+            .collection(PRODUCTS_SUBCOLLECTION)
+            .addSnapshotListener { snap, error ->
+                if (error != null) Log.w(TAG, "Listener de productos", error)
+                if (snap != null) snapshots.trySend(snap)
+            }
+        launch(Dispatchers.IO) {
+            for (snap in snapshots) {
+                try { applyRemoteProducts(listId, snap) } catch (e: Exception) { Log.w(TAG, "applyRemoteProducts", e) }
+            }
+        }
+        launch {
+            productDao.getByListId(listId).collect { entities -> send(entities.map { it.toDomain() }) }
+        }
+        awaitClose { registration.remove() }
+    }
+
+    private suspend fun applyRemoteProducts(listId: String, snap: QuerySnapshot) {
+        if (shoppingListDao.getById(listId) == null) return // la lista ya no existe local
+        val deleted = pendingDeleteDao.idsOfKind(PendingDeleteEntity.KIND_PRODUCT).toSet()
+        val categories = customCategoryDao.getAllOnce()
+        val existingCategories = categories.map { it.name }.toMutableSet()
+        var maxOrder = categories.maxOfOrNull { it.sortOrder } ?: 7
+
+        for (doc in snap.documents) {
+            val id = doc.id
+            if (id in deleted) continue
+            val categoryName = doc.getString("categoryName") ?: "Otros"
+            val categoryEmoji = doc.getString("categoryEmoji") ?: "📦"
+            val categoryId = doc.getString("categoryId") ?: ""
+
+            if (categoryName.isNotBlank() && categoryName !in existingCategories) {
+                maxOrder++
+                customCategoryDao.insert(CustomCategoryEntity(
+                    id = categoryId.ifBlank { UUID.randomUUID().toString() },
+                    name = categoryName,
+                    emoji = categoryEmoji,
+                    sortOrder = maxOrder
+                ))
+                existingCategories.add(categoryName)
+            }
+
+            val existing = productDao.getById(id)
+            val remoteTimestamp = getTimestampMillis(doc, "lastModifiedAt")
+            if (existing == null) {
+                productDao.insert(ProductEntity(
+                    id = id,
+                    listId = listId,
+                    name = doc.getString("name") ?: "",
+                    quantity = (doc.get("quantity") as? Number)?.toDouble() ?: 1.0,
+                    unit = doc.getString("unit") ?: "Unidad",
+                    categoryId = categoryId,
+                    categoryName = categoryName,
+                    categoryEmoji = categoryEmoji,
+                    emoji = doc.getString("emoji") ?: "",
+                    preferredBrand = doc.getString("preferredBrand") ?: "",
+                    isPurchased = doc.getBoolean("isPurchased") ?: false,
+                    lastModifiedBy = doc.getString("lastModifiedBy") ?: "",
+                    lastModifiedAt = remoteTimestamp,
+                    pendingSync = false
+                ))
+            } else if (!existing.pendingSync && remoteTimestamp > existing.lastModifiedAt) {
+                productDao.update(existing.copy(
+                    name = doc.getString("name") ?: existing.name,
+                    quantity = (doc.get("quantity") as? Number)?.toDouble() ?: existing.quantity,
+                    unit = doc.getString("unit") ?: existing.unit,
+                    categoryId = categoryId.ifBlank { existing.categoryId },
+                    categoryName = categoryName,
+                    categoryEmoji = categoryEmoji,
+                    emoji = doc.getString("emoji") ?: existing.emoji,
+                    preferredBrand = doc.getString("preferredBrand") ?: existing.preferredBrand,
+                    isPurchased = doc.getBoolean("isPurchased") ?: existing.isPurchased,
+                    lastModifiedBy = doc.getString("lastModifiedBy") ?: existing.lastModifiedBy,
+                    lastModifiedAt = remoteTimestamp
+                ))
+            }
+        }
+
+        // Productos borrados en otro dispositivo (solo con datos del servidor y respetando
+        // los agregados offline que todavia no subieron).
+        if (snap.metadata.isFromCache) return
+        val remoteIds = snap.documents.map { it.id }.toSet()
+        for (local in productDao.getByListIdSync(listId)) {
+            if (!local.pendingSync && local.id !in remoteIds) productDao.deleteById(local.id)
+        }
+    }
+
+    override suspend fun addProduct(listId: String, product: Product): Result<Product> = runCatching {
+        val newProduct = product.copy(id = UUID.randomUUID().toString())
+        val entity = newProduct.toEntity(listId, pendingSync = true)
+        productDao.insert(entity)
+        touchList(listId)
+        pushProduct(entity)
+        newProduct
+    }
+
+    override suspend fun updateProduct(listId: String, product: Product): Result<Product> = runCatching {
+        val updated = product.copy(lastModifiedAt = Instant.now())
+        val entity = updated.toEntity(listId, pendingSync = true)
+        productDao.update(entity)
+        touchList(listId)
+        pushProduct(entity)
+        updated
+    }
+
+    override suspend fun removeProduct(listId: String, productId: String): Result<Unit> = runCatching {
+        productDao.deleteById(productId)
+        pendingDeleteDao.insert(PendingDeleteEntity(productId, listId, PendingDeleteEntity.KIND_PRODUCT))
+        touchList(listId)
+        if (networkMonitor.isCurrentlyOnline()) {
+            externalScope.launch {
+                try {
+                    OfflineSyncManager.productRef(firestore, listId, productId).delete().await()
+                    pendingDeleteDao.deleteById(productId)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Borrado de producto $productId queda pendiente", e)
+                }
+            }
+        }
+    }
+
+    override suspend fun markProductAsPurchased(listId: String, productId: String, purchased: Boolean): Result<Unit> = runCatching {
+        val entity = productDao.getById(productId) ?: throw IllegalStateException("Product not found")
+        val now = Instant.now().toEpochMilli()
+        val modifiedBy = FirebaseAuth.getInstance().currentUser?.uid ?: entity.lastModifiedBy
+        productDao.markAsPurchased(productId, purchased, modifiedBy, now, pendingSync = true)
+        touchList(listId)
+        pushProduct(entity.copy(isPurchased = purchased, lastModifiedBy = modifiedBy, lastModifiedAt = now))
+    }
+
+    private fun pushProduct(entity: ProductEntity) {
+        if (!networkMonitor.isCurrentlyOnline()) return
         externalScope.launch {
             try {
-                if (!networkMonitor.isCurrentlyOnline()) return@launch
-                val productDocs = firestore.collection(LISTS_COLLECTION)
-                    .document(listId)
-                    .collection(PRODUCTS_SUBCOLLECTION)
-                    .get()
-                    .await()
-
-                // Load existing categories to check for new ones
-                val existingCategories = customCategoryDao.getAllOnce().map { it.name }.toMutableSet()
-                var maxOrder = customCategoryDao.getAllOnce().maxOfOrNull { it.sortOrder } ?: 7
-
-                for (doc in productDocs.documents) {
-                    val id = doc.id
-                    val categoryName = doc.getString("categoryName") ?: "Otros"
-                    val categoryEmoji = doc.getString("categoryEmoji") ?: "📦"
-                    val categoryId = doc.getString("categoryId") ?: ""
-
-                    // Auto-create category if it doesn't exist locally
-                    if (categoryName.isNotBlank() && categoryName !in existingCategories) {
-                        maxOrder++
-                        customCategoryDao.insert(CustomCategoryEntity(
-                            id = categoryId.ifBlank { UUID.randomUUID().toString() },
-                            name = categoryName,
-                            emoji = categoryEmoji,
-                            sortOrder = maxOrder
-                        ))
-                        existingCategories.add(categoryName)
-                    }
-
-                    val existing = productDao.getById(id)
-                    if (existing == null) {
-                        val entity = ProductEntity(
-                            id = id,
-                            listId = listId,
-                            name = doc.getString("name") ?: "",
-                            quantity = (doc.get("quantity") as? Number)?.toDouble() ?: 1.0,
-                            unit = doc.getString("unit") ?: "Unidad",
-                            categoryId = categoryId,
-                            categoryName = categoryName,
-                            categoryEmoji = categoryEmoji,
-                            emoji = doc.getString("emoji") ?: "",
-                            preferredBrand = doc.getString("preferredBrand") ?: "",
-                            isPurchased = doc.getBoolean("isPurchased") ?: false,
-                            lastModifiedBy = doc.getString("lastModifiedBy") ?: "",
-                            lastModifiedAt = getTimestampMillis(doc, "lastModifiedAt"),
-                            pendingSync = false
-                        )
-                        productDao.insert(entity)
-                    } else {
-                        val remoteTimestamp = getTimestampMillis(doc, "lastModifiedAt")
-                        if (remoteTimestamp > existing.lastModifiedAt) {
-                            productDao.update(existing.copy(
-                                name = doc.getString("name") ?: existing.name,
-                                quantity = (doc.get("quantity") as? Number)?.toDouble() ?: existing.quantity,
-                                unit = doc.getString("unit") ?: existing.unit,
-                                categoryId = categoryId.ifBlank { existing.categoryId },
-                                categoryName = categoryName,
-                                categoryEmoji = categoryEmoji,
-                                emoji = doc.getString("emoji") ?: existing.emoji,
-                                preferredBrand = doc.getString("preferredBrand") ?: existing.preferredBrand,
-                                isPurchased = doc.getBoolean("isPurchased") ?: existing.isPurchased,
-                                lastModifiedBy = doc.getString("lastModifiedBy") ?: existing.lastModifiedBy,
-                                lastModifiedAt = remoteTimestamp,
-                                pendingSync = false
-                            ))
-                        }
-                    }
+                OfflineSyncManager.productRef(firestore, entity.listId, entity.id)
+                    .set(OfflineSyncManager.productToMap(entity)).await()
+                // Solo si no hubo otro cambio local mientras subia.
+                val current = productDao.getById(entity.id)
+                if (current != null && current.lastModifiedAt == entity.lastModifiedAt) {
+                    productDao.updatePendingSync(entity.id, false)
                 }
-
-                // Reconciliacion: productos borrados en otro dispositivo -> borrarlos local
-                // (solo los ya sincronizados; los agregados offline con pendingSync se respetan).
-                val remoteProductIds = productDocs.documents.map { it.id }.toSet()
-                for (local in productDao.getByListIdSync(listId)) {
-                    if (!local.pendingSync && local.id !in remoteProductIds) {
-                        productDao.deleteById(local.id)
-                    }
-                }
-            } catch (_: Exception) { }
-        }
-    }
-
-    override suspend fun addProduct(listId: String, product: Product): Result<Product> {
-        return try {
-            val newProduct = product.copy(id = UUID.randomUUID().toString())
-            val isOnline = networkMonitor.isCurrentlyOnline()
-            productDao.insert(newProduct.toEntity(listId, pendingSync = !isOnline))
-
-            updateListTimestamp(listId, !isOnline)
-
-            if (isOnline) {
-                syncProductToFirestore(listId, newProduct)
+            } catch (e: Exception) {
+                Log.w(TAG, "Producto ${entity.id} queda pendiente", e)
             }
-
-            Result.success(newProduct)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
-    override suspend fun updateProduct(listId: String, product: Product): Result<Product> {
-        return try {
-            val updated = product.copy(lastModifiedAt = Instant.now())
-            val isOnline = networkMonitor.isCurrentlyOnline()
-            productDao.update(updated.toEntity(listId, pendingSync = !isOnline))
-
-            updateListTimestamp(listId, !isOnline)
-
-            if (isOnline) {
-                syncProductToFirestore(listId, updated)
-            }
-
-            Result.success(updated)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    override suspend fun removeProduct(listId: String, productId: String): Result<Unit> {
-        return try {
-            productDao.deleteById(productId)
-
-            updateListTimestamp(listId, !networkMonitor.isCurrentlyOnline())
-
-            if (networkMonitor.isCurrentlyOnline()) {
-                firestore.collection(LISTS_COLLECTION)
-                    .document(listId)
-                    .collection(PRODUCTS_SUBCOLLECTION)
-                    .document(productId)
-                    .delete()
-                    .await()
-            }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    override suspend fun markProductAsPurchased(
-        listId: String,
-        productId: String,
-        purchased: Boolean
-    ): Result<Unit> {
-        return try {
-            val now = Instant.now()
-            val entity = productDao.getById(productId)
-                ?: return Result.failure(Exception("Product not found"))
-
-            productDao.markAsPurchased(
-                productId = productId,
-                purchased = purchased,
-                modifiedBy = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: entity.lastModifiedBy,
-                modifiedAt = now.toEpochMilli()
-            )
-
-            updateListTimestamp(listId, !networkMonitor.isCurrentlyOnline())
-
-            if (networkMonitor.isCurrentlyOnline()) {
-                firestore.collection(LISTS_COLLECTION)
-                    .document(listId)
-                    .collection(PRODUCTS_SUBCOLLECTION)
-                    .document(productId)
-                    .update(
-                        mapOf(
-                            "isPurchased" to purchased,
-                            "lastModifiedAt" to now.toEpochMilli()
-                        )
-                    )
-                    .await()
-            }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    private suspend fun updateListTimestamp(listId: String, pendingSync: Boolean) {
+    /**
+     * Marca la lista como modificada. En Firestore se sube como mucho una vez por minuto
+     * (Alexa usa updatedAt para elegir la ultima lista; no hace falta escribirlo en cada tilde).
+     */
+    private suspend fun touchList(listId: String) {
         val listEntity = shoppingListDao.getById(listId) ?: return
         val now = Instant.now().toEpochMilli()
-        shoppingListDao.update(
-            listEntity.copy(
-                updatedAt = now,
-                pendingSync = pendingSync
-            )
-        )
-        // Tambien en Firestore: Alexa usa la lista modificada mas recientemente cuando no se
-        // le dice cual. Sin esto, los cambios hechos desde la app no contaban.
-        if (!pendingSync) {
+        val online = networkMonitor.isCurrentlyOnline()
+        shoppingListDao.update(listEntity.copy(updatedAt = now, pendingSync = listEntity.pendingSync || !online))
+        if (!online) return
+        val last = lastRemoteTouch[listId] ?: 0L
+        if (now - last < REMOTE_TOUCH_INTERVAL_MS) return
+        lastRemoteTouch[listId] = now
+        externalScope.launch {
             try {
-                firestore.collection(LISTS_COLLECTION).document(listId).update("updatedAt", now)
-            } catch (_: Exception) { }
+                firestore.collection(LISTS_COLLECTION).document(listId).update("updatedAt", now).await()
+            } catch (_: Exception) {
+                lastRemoteTouch.remove(listId)
+            }
         }
-    }
-
-    private suspend fun syncListToFirestore(list: ShoppingList) {
-        val data = mapOf(
-            "name" to list.name,
-            "ownerId" to list.ownerId,
-            "members" to list.members,
-            "isShared" to list.isShared,
-            "emoji" to list.emoji,
-            "createdAt" to list.createdAt.toEpochMilli(),
-            "updatedAt" to list.updatedAt.toEpochMilli()
-        )
-        firestore.collection(LISTS_COLLECTION).document(list.id).set(data).await()
-    }
-
-    private suspend fun syncProductToFirestore(listId: String, product: Product) {
-        val data = mapOf(
-            "name" to product.name,
-            "quantity" to product.quantity,
-            "unit" to product.unit,
-            "categoryId" to product.categoryId,
-            "categoryName" to product.categoryName,
-            "categoryEmoji" to product.categoryEmoji,
-            "emoji" to product.emoji,
-            "preferredBrand" to product.preferredBrand,
-            "isPurchased" to product.isPurchased,
-            "lastModifiedBy" to product.lastModifiedBy,
-            "lastModifiedAt" to product.lastModifiedAt.toEpochMilli()
-        )
-        firestore.collection(LISTS_COLLECTION)
-            .document(listId)
-            .collection(PRODUCTS_SUBCOLLECTION)
-            .document(product.id)
-            .set(data)
-            .await()
     }
 
     companion object {
-        private const val LISTS_COLLECTION = "shoppingLists"
-        private const val PRODUCTS_SUBCOLLECTION = "products"
+        private const val TAG = "ShoppingListRepo"
+        private const val REMOTE_TOUCH_INTERVAL_MS = 60_000L
 
-        private fun getTimestampMillis(doc: com.google.firebase.firestore.DocumentSnapshot, field: String): Long {
-            return try {
-                doc.getLong(field) ?: doc.getTimestamp(field)?.toDate()?.time ?: System.currentTimeMillis()
-            } catch (_: Exception) {
-                System.currentTimeMillis()
+        private fun getTimestampMillis(doc: DocumentSnapshot, field: String): Long = try {
+            // Long (app) o Timestamp (productos viejos escritos por Alexa/backend).
+            when (val raw = doc.get(field)) {
+                is Number -> raw.toLong()
+                is com.google.firebase.Timestamp -> raw.toDate().time
+                else -> 0L // sin dato: nunca le gana a un cambio local
             }
+        } catch (_: Exception) {
+            0L
         }
-    }
-
-    override suspend fun updateListEmoji(listId: String, emoji: String): Result<Unit> {
-        return try {
-            val entity = shoppingListDao.getById(listId) ?: return Result.failure(Exception("List not found"))
-            shoppingListDao.update(entity.copy(emoji = emoji, updatedAt = Instant.now().toEpochMilli()))
-            if (networkMonitor.isCurrentlyOnline()) {
-                firestore.collection(LISTS_COLLECTION).document(listId).update("emoji", emoji).await()
-            }
-            Result.success(Unit)
-        } catch (e: Exception) { Result.failure(e) }
     }
 }

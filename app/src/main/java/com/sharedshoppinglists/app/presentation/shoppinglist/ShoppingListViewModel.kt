@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -336,7 +337,7 @@ class ShoppingListViewModel @Inject constructor(
     fun duplicateList(listId: String, newName: String) {
         val userId = _currentUserId.value ?: return
         viewModelScope.launch {
-            val sourceProducts = shoppingListRepository.getProducts(listId).stateIn(viewModelScope).value
+            val sourceProducts = shoppingListRepository.getProducts(listId).first()
             val result = shoppingListRepository.createList(newName, userId)
             result.getOrNull()?.let { newList ->
                 sourceProducts.forEach { p ->

@@ -151,7 +151,13 @@ fun LoginScreen(
                         try {
                             val idToken = GoogleSignInHelper.getGoogleIdToken(context as Activity)
                             viewModel.loginWithGoogle(idToken)
-                        } catch (_: Exception) {}
+                        } catch (_: androidx.credentials.exceptions.GetCredentialCancellationException) {
+                            // El usuario cerro el selector: no es un error.
+                        } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+                            android.widget.Toast.makeText(context, "No hay una cuenta de Google en este teléfono. Agregala en Ajustes o entrá con email.", android.widget.Toast.LENGTH_LONG).show()
+                        } catch (_: Exception) {
+                            android.widget.Toast.makeText(context, "No se pudo entrar con Google. Probá de nuevo o entrá con email.", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 },
                 enabled = authState !is AuthState.Loading,

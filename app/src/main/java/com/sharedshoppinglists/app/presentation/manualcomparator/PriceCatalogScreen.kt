@@ -1,5 +1,6 @@
 package com.sharedshoppinglists.app.presentation.manualcomparator
 
+import com.sharedshoppinglists.app.presentation.common.money
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -157,10 +158,10 @@ private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, prom
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     if (hasDiscount) {
-                        Text("$${String.format("%.0f", product.precioLista)}", style = MaterialTheme.typography.bodySmall,
+                        Text("${money(product.precioLista)}", style = MaterialTheme.typography.bodySmall,
                             textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("$${String.format("%.0f", product.precio)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    Text("${money(product.precio)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                         color = if (isCheapest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     if (hasDiscount) {
                         val pct = ((1 - product.precio / product.precioLista) * 100).toInt()
@@ -179,7 +180,7 @@ private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, prom
                             Text("${promo.banco} ${promo.tarjeta}${if (promo.diaSemana.isNotBlank()) " (${promo.diaSemana})" else ""}",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                         }
-                        Text("$${String.format("%.0f", finalPrice)} (-${promo.descuentoPct.toInt()}%)",
+                        Text("${money(finalPrice)} (-${promo.descuentoPct.toInt()}%)",
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                     }
                 }

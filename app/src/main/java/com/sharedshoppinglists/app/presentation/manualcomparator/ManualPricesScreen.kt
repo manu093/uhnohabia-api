@@ -1,5 +1,6 @@
 package com.sharedshoppinglists.app.presentation.manualcomparator
 
+import com.sharedshoppinglists.app.presentation.common.money
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,7 +140,7 @@ private fun EditablePriceItem(price: ManualPrice, onUpdate: (Double) -> Unit, on
                     Icon(Icons.Default.Close, contentDescription = "Cancelar")
                 }
             } else {
-                Text("$${String.format("%.2f", price.price)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 4.dp))
+                Text("${money(price.price, 2)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 4.dp))
                 IconButton(onClick = { isEditing = true; editPrice = price.price.toString() }) { Icon(Icons.Default.Edit, contentDescription = "Editar", tint = MaterialTheme.colorScheme.primary) }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error) }
             }
@@ -196,7 +197,7 @@ private fun PriceHistoryDialog(productName: String, history: List<ManualPrice>,
                                 Text(supermarketMap[entry.supermarketId]?.name ?: entry.supermarketId, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(fmt.format(entry.updatedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("$${String.format("%.2f", entry.price)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("${money(entry.price, 2)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

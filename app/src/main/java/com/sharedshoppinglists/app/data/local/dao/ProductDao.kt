@@ -33,8 +33,12 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE listId = :listId ORDER BY name ASC")
     fun getByListId(listId: String): Flow<List<ProductEntity>>
 
-    @Query("UPDATE products SET isPurchased = :purchased, lastModifiedBy = :modifiedBy, lastModifiedAt = :modifiedAt WHERE id = :productId")
-    suspend fun markAsPurchased(productId: String, purchased: Boolean, modifiedBy: String, modifiedAt: Long)
+    @Query("UPDATE products SET isPurchased = :purchased, lastModifiedBy = :modifiedBy, lastModifiedAt = :modifiedAt, pendingSync = :pendingSync WHERE id = :productId")
+    suspend fun markAsPurchased(productId: String, purchased: Boolean, modifiedBy: String, modifiedAt: Long, pendingSync: Boolean)
+
+    /** Total y pendientes de una lista; se actualiza solo cuando cambian sus productos. */
+    @Query("SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN isPurchased = 0 THEN 1 ELSE 0 END), 0) AS pending FROM products WHERE listId = :listId")
+    fun observeCounts(listId: String): Flow<ProductCounts>
 
     @Query("SELECT * FROM products WHERE pendingSync = 1")
     suspend fun getPendingSync(): List<ProductEntity>
@@ -58,6 +62,8 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE id = :productId")
     fun getByIdSync(productId: String): ProductEntity?
 
-    @Query("UPDATE products SET isPurchased = :purchased, lastModifiedAt = :modifiedAt WHERE id = :productId")
+    @Query("UPDATE products SET isPurchased = :purchased, lastModifiedAt = :modifiedAt, pendingSync = 1 WHERE id = :productId")
     fun markAsPurchasedSync(productId: String, purchased: Boolean, modifiedAt: Long)
 }
+
+data class ProductCounts(val total: Int, val pending: Int)

@@ -1,5 +1,6 @@
 package com.sharedshoppinglists.app.presentation.tour
 
+import com.sharedshoppinglists.app.presentation.common.money
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -67,14 +68,7 @@ import com.sharedshoppinglists.app.domain.model.OwnPromo
 import com.sharedshoppinglists.app.domain.model.TourItem
 import com.sharedshoppinglists.app.domain.model.TourProducto
 import com.sharedshoppinglists.app.domain.model.TourSuper
-import java.text.NumberFormat
-import java.util.Locale
 
-private val moneyFormat = NumberFormat.getNumberInstance(Locale.forLanguageTag("es-AR")).apply {
-    maximumFractionDigits = 0
-}
-
-fun money(v: Double): String = "$" + moneyFormat.format(v)
 
 private fun qtyText(q: Double): String = if (q % 1.0 == 0.0) q.toInt().toString() else q.toString()
 

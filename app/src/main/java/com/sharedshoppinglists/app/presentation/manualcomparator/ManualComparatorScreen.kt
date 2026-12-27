@@ -1,5 +1,6 @@
 package com.sharedshoppinglists.app.presentation.manualcomparator
 
+import com.sharedshoppinglists.app.presentation.common.money
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -187,7 +188,7 @@ private fun ComparisonResultCard(index: Int, result: ComparisonResult, isBest: B
             ) {
                 Text("TOTAL", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "$${String.format("%.2f", result.total)}",
+                    "${money(result.total, 2)}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (isBest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -217,7 +218,7 @@ private fun PriceRow(label: String, amount: Double, isDiscount: Boolean = false)
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium)
         Text(
-            "$${String.format("%.2f", amount)}",
+            "${money(amount, 2)}",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = if (isDiscount) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
@@ -234,16 +235,16 @@ private fun shareResults(context: android.content.Context, results: List<Compari
             appendLine()
             appendLine("$medal ${r.supermarket.name}")
             if (r.supermarket.address.isNotBlank()) appendLine("   📍 ${r.supermarket.address}")
-            appendLine("   Subtotal: $${String.format("%.2f", r.subtotal)}")
-            if (r.cardDiscount > 0) appendLine("   Dto. tarjeta (${r.appliedCardName}): -$${String.format("%.2f", r.cardDiscount)}")
-            if (r.affinityDiscount > 0) appendLine("   Dto. afinidad (${r.appliedAffinityName}): -$${String.format("%.2f", r.affinityDiscount)}")
-            appendLine("   💰 TOTAL: $${String.format("%.2f", r.total)}")
+            appendLine("   Subtotal: ${money(r.subtotal, 2)}")
+            if (r.cardDiscount > 0) appendLine("   Dto. tarjeta (${r.appliedCardName}): -${money(r.cardDiscount, 2)}")
+            if (r.affinityDiscount > 0) appendLine("   Dto. afinidad (${r.appliedAffinityName}): -${money(r.affinityDiscount, 2)}")
+            appendLine("   💰 TOTAL: ${money(r.total, 2)}")
             if (r.missingProducts.isNotEmpty()) appendLine("   ⚠️ Sin precio: ${r.missingProducts.joinToString(", ")}")
         }
         if (results.size >= 2) {
             val savings = results.last().total - results.first().total
             appendLine()
-            appendLine("💡 Ahorrás $${String.format("%.2f", savings)} comprando en ${results.first().supermarket.name}")
+            appendLine("💡 Ahorrás ${money(savings, 2)} comprando en ${results.first().supermarket.name}")
         }
     }
     val intent = Intent(Intent.ACTION_SEND).apply {

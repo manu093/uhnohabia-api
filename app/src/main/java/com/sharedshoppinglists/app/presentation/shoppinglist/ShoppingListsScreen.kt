@@ -68,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -310,16 +311,11 @@ private fun ListCard(list: ShoppingList, onClick: () -> Unit, onDelete: () -> Un
 
             Column(Modifier.weight(1f)) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                val productCount by androidx.compose.runtime.produceState(initialValue = 0, list.id) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        try { AppDatabase.getInstance(ctx).productDao().countByListId(list.id) } catch (_: Exception) { 0 }
-                    }
-                }
-                val pendingCount by androidx.compose.runtime.produceState(initialValue = 0, list.id) {
-                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        try { AppDatabase.getInstance(ctx).productDao().countPendingByListId(list.id) } catch (_: Exception) { 0 }
-                    }
-                }
+                val counts by androidx.compose.runtime.remember(list.id) {
+                    AppDatabase.getInstance(ctx).productDao().observeCounts(list.id)
+                }.collectAsState(initial = com.sharedshoppinglists.app.data.local.dao.ProductCounts(0, 0))
+                val productCount = counts.total
+                val pendingCount = counts.pending
 
                 Text(list.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))

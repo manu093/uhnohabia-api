@@ -61,6 +61,17 @@ object WidgetDataHelper {
             val db = AppDatabase.getInstance(context)
             val product = db.productDao().getByIdSync(productId) ?: return
             db.productDao().markAsPurchasedSync(productId, !product.isPurchased, System.currentTimeMillis())
+            // El cambio queda pendiente; se sube apenas haya conexion.
+            androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+                "widget_sync",
+                androidx.work.ExistingWorkPolicy.REPLACE,
+                androidx.work.OneTimeWorkRequestBuilder<com.sharedshoppinglists.app.data.sync.SyncWorker>()
+                    .setConstraints(
+                        androidx.work.Constraints.Builder()
+                            .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()
+                    )
+                    .build()
+            )
         } catch (_: Exception) { }
     }
 }

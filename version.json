@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "1.8.8",
-  "releaseNotes": "Promos: las de DIA ahora se leen automaticamente de su pagina (incluye Naranja X los martes, segun tu plan). En tus promos podes indicar que el tope es uno solo para todos los super (como el tope semanal de Naranja X), y el tour lo reparte bien.",
+  "versionCode": 34,
+  "versionName": "1.8.9",
+  "releaseNotes": "Listas compartidas en vivo: los cambios de los demas aparecen al instante. Lo que borras o tildas sin internet ya no se pierde ni vuelve a aparecer, y lo que tildas desde el widget se sincroniza. Montos con separador de miles, contadores de cada lista al dia, mejor aviso si falla el login con Google y app mas liviana (20 MB).",
   "forceUpdate": false
 }

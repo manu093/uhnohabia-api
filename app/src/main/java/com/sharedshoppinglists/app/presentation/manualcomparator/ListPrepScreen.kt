@@ -1,5 +1,7 @@
 package com.sharedshoppinglists.app.presentation.manualcomparator
 
+import com.sharedshoppinglists.app.presentation.common.money
+import com.sharedshoppinglists.app.presentation.common.percent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -224,7 +226,7 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Column(Modifier.padding(12.dp)) {
                         Text("💡 Mejor día para comprar: ${bestDay.key}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text("En ${bestDay.value!!.cadenaRecomendada ?: "?"}: ${String.format("%.0f", bestDay.value!!.totalFinal)} (ahorrás ${String.format("%.0f", result.totalFinal - bestDay.value!!.totalFinal)} más)",
+                        Text("En ${bestDay.value!!.cadenaRecomendada ?: "?"}: ${money(bestDay.value!!.totalFinal)} (ahorrás ${money(result.totalFinal - bestDay.value!!.totalFinal)} más)",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                     }
                 }
@@ -239,7 +241,7 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                         FilterChip(selected = isSelected, onClick = { onDayChange(day) },
                             label = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(day.take(2), style = MaterialTheme.typography.labelSmall)
-                                Text(String.format("%.0f", dayResult?.totalFinal ?: 0.0), style = MaterialTheme.typography.labelSmall,
+                                Text(money(dayResult?.totalFinal ?: 0.0), style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal)
                             }})
                     }
@@ -253,15 +255,15 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("Total original", style = MaterialTheme.typography.labelSmall)
-                            Text(String.format("%.0f", result.totalOriginal), style = MaterialTheme.typography.titleMedium)
+                            Text(money(result.totalOriginal), style = MaterialTheme.typography.titleMedium)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("Total final", style = MaterialTheme.typography.labelSmall)
-                            Text(String.format("%.0f", result.totalFinal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(money(result.totalFinal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text("💰 Ahorrás ${String.format("%.0f", result.ahorroTotal)} (${String.format("%.1f", result.ahorroPorcentaje)}%)",
+                    Text("💰 Ahorrás ${money(result.ahorroTotal)} (${percent(result.ahorroPorcentaje)}%)",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                 }
             }
@@ -308,8 +310,8 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(String.format("%.0f", pago.monto), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            if (pago.ahorro > 0) Text("-${String.format("%.0f", pago.ahorro)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                            Text(money(pago.monto), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            if (pago.ahorro > 0) Text("-${money(pago.ahorro)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                         }
                     }
                 }
@@ -345,7 +347,7 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                                 Text(prod.nombre, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 2)
                                 Text("${prod.marca} · x${prod.cantidad}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(String.format("%.0f", prod.precio), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(money(prod.precio), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -375,7 +377,7 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Este mes ahorraste", style = MaterialTheme.typography.bodyMedium)
-                        Text("$" + String.format("%.0f", totalSaved), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+                        Text(money(totalSaved), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
             }
@@ -387,8 +389,8 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("#${i + 1} ${r.cadena}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(String.format("%.0f", r.totalFinal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                if (r.ahorro > 0) Text("Ahorro: ${String.format("%.0f", r.ahorro)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                Text(money(r.totalFinal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                if (r.ahorro > 0) Text("Ahorro: ${money(r.ahorro)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                             }
                         }
                     }

@@ -56,6 +56,7 @@ object AppModule {
     // DAOs
     @Provides @Singleton fun provideShoppingListDao(db: AppDatabase) = db.shoppingListDao()
     @Provides @Singleton fun provideProductDao(db: AppDatabase) = db.productDao()
+    @Provides @Singleton fun providePendingDeleteDao(db: AppDatabase) = db.pendingDeleteDao()
     @Provides @Singleton fun provideDiscountCardDao(db: AppDatabase) = db.discountCardDao()
     @Provides @Singleton fun provideCustomCategoryDao(db: AppDatabase) = db.customCategoryDao()
     @Provides @Singleton fun provideKnownProductDao(db: AppDatabase) = db.knownProductDao()
@@ -88,9 +89,10 @@ object AppModule {
     @Provides @Singleton
     fun provideShoppingListRepository(
         listDao: ShoppingListDao, productDao: ProductDao, customCategoryDao: CustomCategoryDao,
+        pendingDeleteDao: com.sharedshoppinglists.app.data.local.dao.PendingDeleteDao,
         firestore: FirebaseFirestore, networkMonitor: NetworkMonitor,
         appScope: kotlinx.coroutines.CoroutineScope
-    ): ShoppingListRepository = ShoppingListRepositoryImpl(listDao, productDao, customCategoryDao, firestore, networkMonitor, appScope)
+    ): ShoppingListRepository = ShoppingListRepositoryImpl(listDao, productDao, customCategoryDao, pendingDeleteDao, firestore, networkMonitor, appScope)
 
     @Provides @Singleton
     fun provideSharedListRepository(

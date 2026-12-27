@@ -30,12 +30,12 @@ val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?)
 
 android {
     namespace = "com.sharedshoppinglists.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.sharedshoppinglists.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (appVersion["versionCode"] as Number).toInt()
         versionName = appVersion["versionName"] as String
 
@@ -58,6 +58,9 @@ android {
 
     buildTypes {
         release {
+            // Los telefonos reales son ARM; x86/x86_64 (solo emuladores) sumaban ~12 MB al APK.
+            // En el AAB de Play no hace falta: Play entrega solo la ABI de cada telefono.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

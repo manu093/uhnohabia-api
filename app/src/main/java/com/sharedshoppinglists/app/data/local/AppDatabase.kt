@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.sharedshoppinglists.app.data.local.dao.AffinityProgramDao
 import com.sharedshoppinglists.app.data.local.dao.PriceHistoryDao
 import com.sharedshoppinglists.app.data.local.dao.SavingsDao
+import com.sharedshoppinglists.app.data.local.dao.PendingDeleteDao
 import com.sharedshoppinglists.app.data.local.dao.CustomCategoryDao
 import com.sharedshoppinglists.app.data.local.dao.DiscountCardDao
 import com.sharedshoppinglists.app.data.local.dao.KnownProductDao
@@ -19,6 +20,7 @@ import com.sharedshoppinglists.app.data.local.dao.SupermarketDao
 import com.sharedshoppinglists.app.data.local.entity.AffinityProgramEntity
 import com.sharedshoppinglists.app.data.local.entity.PriceHistoryEntity
 import com.sharedshoppinglists.app.data.local.entity.SavingsEntity
+import com.sharedshoppinglists.app.data.local.entity.PendingDeleteEntity
 import com.sharedshoppinglists.app.data.local.entity.CustomCategoryEntity
 import com.sharedshoppinglists.app.data.local.entity.DiscountCardEntity
 import com.sharedshoppinglists.app.data.local.entity.KnownProductEntity
@@ -42,9 +44,10 @@ import java.util.UUID
         ManualPriceEntity::class,
         AffinityProgramEntity::class,
         PriceHistoryEntity::class,
-        SavingsEntity::class
+        SavingsEntity::class,
+        PendingDeleteEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true // esquemas en app/schemas/: permiten testear migraciones futuras
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -58,8 +61,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun affinityProgramDao(): AffinityProgramDao
     abstract fun priceHistoryDao(): PriceHistoryDao
     abstract fun savingsDao(): SavingsDao
+    abstract fun pendingDeleteDao(): PendingDeleteDao
 
     companion object {
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS pending_deletes (id TEXT PRIMARY KEY NOT NULL, listId TEXT NOT NULL, kind TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+            }
+        }
+
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS savings_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, amount REAL NOT NULL, chain TEXT NOT NULL, listName TEXT NOT NULL, recordedAt INTEGER NOT NULL)")
@@ -166,7 +176,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun getInstance(context: android.content.Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "shopping_lists_db")
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .addCallback(prepopulateCallback())
                     // Solo se recrea la DB desde versiones viejas sin migracion (1 y 2). Para cualquier
                     // otra version, si falta una migracion la app falla en desarrollo en lugar de
