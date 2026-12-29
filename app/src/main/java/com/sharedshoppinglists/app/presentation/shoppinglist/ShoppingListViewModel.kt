@@ -220,15 +220,17 @@ class ShoppingListViewModel @Inject constructor(
 
     private fun doAddProduct(listId: String, product: Product) {
         viewModelScope.launch {
-            shoppingListRepository.addProduct(listId, product)
+            val resolved = withAutoCategory(product)
+            shoppingListRepository.addProduct(listId, resolved)
                 .onFailure { _error.value = it.message ?: "No se pudo agregar el producto." }
+            // Se guarda ya clasificado: asi "Mis productos" se corrige solo si tenia "Otros"
             knownProductRepository.saveOrIncrement(
                 KnownProduct(
                     id = UUID.randomUUID().toString(),
-                    name = product.name,
-                    emoji = product.emoji,
-                    categoryId = product.categoryId,
-                    defaultUnit = product.unit
+                    name = resolved.name,
+                    emoji = resolved.emoji,
+                    categoryId = resolved.categoryId,
+                    defaultUnit = resolved.unit
                 )
             )
         }
@@ -360,6 +362,29 @@ class ShoppingListViewModel @Inject constructor(
      * categoria y emoji: primero segun el historial del usuario (productos conocidos) y si no,
      * con el clasificador offline. Siempre usa una categoria real del usuario.
      */
+    /**
+     * Productos que llegan sin categoria (frecuentes, voz) o con "Otros"/📦 heredado de "Mis productos"
+     * (de cuando la app no clasificaba): se clasifican con el diccionario. Una categoria elegida a mano
+     * que no sea "Otros" se respeta.
+     */
+    private suspend fun withAutoCategory(product: Product): Product {
+        val categories = try { customCategoryRepository.getAllOnce() } catch (_: Exception) { return product }
+        val current = categories.firstOrNull { it.id == product.categoryId }
+        val generic = (current == null && product.categoryName.isBlank()) ||
+            ProductClassifier.normalize(current?.name ?: product.categoryName) == ProductClassifier.normalize(ProductClassifier.OTROS)
+        val suggestion = ProductClassifier.classify(product.name)
+        if (!generic || suggestion == null) {
+            // Igual completa nombre y emoji de la categoria si venian vacios
+            return if (current != null && product.categoryName.isBlank())
+                product.copy(categoryName = current.name, categoryEmoji = current.emoji) else product
+        }
+        val target = categories.firstOrNull {
+            ProductClassifier.normalize(it.name) == ProductClassifier.normalize(suggestion.categoryName)
+        } ?: return product
+        val emoji = product.emoji.takeIf { it.isNotBlank() && it != "\uD83D\uDCE6" } ?: suggestion.emoji
+        return product.copy(categoryId = target.id, categoryName = target.name, categoryEmoji = target.emoji, emoji = emoji)
+    }
+
     fun importProducts(lines: List<String>) {
         val listId = _selectedListId.value ?: return
         val userId = _currentUserDisplayName.value.ifBlank { _currentUserId.value ?: "" }
@@ -390,10 +415,11 @@ class ShoppingListViewModel @Inject constructor(
                     }
                 } catch (_: Exception) { null }
                 val suggestion = ProductClassifier.classify(item.name)
-                val category = known?.categoryId?.takeIf { it.isNotBlank() }?.let { id -> categories.firstOrNull { it.id == id } }
-                    ?: suggestion?.let { categoryNamed(it.categoryName) }
-                    ?: fallback
-                val emoji = known?.emoji?.takeIf { it.isNotBlank() } ?: suggestion?.emoji ?: ""
+                // Lo conocido gana, salvo que sea "Otros"/📦 (quedo asi de antes) y el diccionario sepa algo mejor
+                val knownCategory = known?.categoryId?.takeIf { it.isNotBlank() }?.let { id -> categories.firstOrNull { it.id == id } }
+                    ?.takeUnless { it.id == fallback?.id && suggestion != null }
+                val category = knownCategory ?: suggestion?.let { categoryNamed(it.categoryName) } ?: fallback
+                val emoji = known?.emoji?.takeIf { it.isNotBlank() && it != "\uD83D\uDCE6" } ?: suggestion?.emoji ?: known?.emoji ?: ""
 
                 shoppingListRepository.addProduct(listId, Product(
                     id = "", name = item.name, quantity = item.quantity, unit = item.unit,
@@ -415,7 +441,7 @@ class ShoppingListViewModel @Inject constructor(
     fun updateListEmoji(listId: String, emoji: String) {
         viewModelScope.launch {
             shoppingListRepository.updateListEmoji(listId, emoji)
-                .onFailure { _error.value = it.message ?: "No se pudo cambiar el icono." }
+                .onFailure { _error.value = it.message ?: "No se pudo cambiar el ícono." }
         }
     }
 

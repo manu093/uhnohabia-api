@@ -12,7 +12,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val shareApi: com.sharedshoppinglists.app.data.remote.ShareApiClient,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
@@ -28,6 +30,20 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { authRepository.logout() }
             onDone()
+        }
+    }
+
+    /** Borra la cuenta en el servidor y despues todo lo local (base, promos, preferencias de compra). */
+    fun deleteAccount(onDone: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            runCatching { shareApi.deleteAccount() }
+                .onFailure { onError(it.message ?: "No se pudo borrar la cuenta.") }
+                .onSuccess {
+                    listOf("own_promos", "bank_promos", "payment_methods", "promo_migration", "chain_prefs")
+                        .forEach { context.getSharedPreferences(it, android.content.Context.MODE_PRIVATE).edit().clear().apply() }
+                    runCatching { authRepository.logout() }
+                    onDone()
+                }
         }
     }
 

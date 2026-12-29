@@ -54,9 +54,14 @@ fun SettingsScreen(
     onChainSelectionClick: () -> Unit = {},
     onExportClick: () -> Unit = {},
     onPriceAlertsClick: () -> Unit = {},
-    onLogout: () -> Unit = {}
+    onLogout: () -> Unit = {},
+    onDeleteAccount: (onError: (String) -> Unit) -> Unit = {}
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    var deleteWord by remember { mutableStateOf("") }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app_theme", Context.MODE_PRIVATE) }
     var autoNightMode by remember { mutableStateOf(prefs.getBoolean("auto_night", false)) }
@@ -158,6 +163,44 @@ fun SettingsScreen(
                     text = { Text("Tus listas quedan guardadas en tu cuenta. Las vas a ver de nuevo al volver a entrar.") },
                     confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("Cerrar sesión") } },
                     dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } }
+                )
+            }
+
+            SettingsItem(
+                icon = "\uD83D\uDDD1\uFE0F",
+                iconBg = Color(0xFFB71C1C),
+                title = "Eliminar cuenta",
+                subtitle = "Borra tu cuenta y tus datos para siempre",
+                onClick = { deleteWord = ""; deleteError = null; confirmDelete = true }
+            )
+
+            if (confirmDelete) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { if (!deleting) confirmDelete = false },
+                    title = { Text("¿Eliminar tu cuenta?") },
+                    text = {
+                        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                            Text("Se borran tu cuenta, tus listas, productos, categorías y supermercados, y se desvincula Alexa. " +
+                                "Las listas compartidas siguen para las otras personas. No se puede deshacer.")
+                            Text("Escribí ELIMINAR para confirmar.", fontWeight = FontWeight.SemiBold)
+                            androidx.compose.material3.OutlinedTextField(deleteWord, { deleteWord = it }, singleLine = true,
+                                enabled = !deleting)
+                            deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            if (deleting) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(
+                            enabled = !deleting && deleteWord.trim().equals("ELIMINAR", ignoreCase = true),
+                            onClick = {
+                                deleting = true; deleteError = null
+                                onDeleteAccount { err -> deleting = false; deleteError = err }
+                            }
+                        ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text("Cancelar") }
+                    }
                 )
             }
 

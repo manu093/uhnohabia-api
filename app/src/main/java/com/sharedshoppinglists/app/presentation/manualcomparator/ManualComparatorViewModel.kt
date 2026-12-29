@@ -2,7 +2,6 @@ package com.sharedshoppinglists.app.presentation.manualcomparator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.sharedshoppinglists.app.domain.model.AffinityProgram
 import com.sharedshoppinglists.app.domain.model.ComparisonResult
 import com.sharedshoppinglists.app.domain.model.ManualPrice
 import com.sharedshoppinglists.app.domain.model.MySupermarket
@@ -56,12 +55,6 @@ class ManualComparatorViewModel @Inject constructor(
     val allPrices: StateFlow<List<ManualPrice>> = _currentUserId
         .flatMapLatest { uid ->
             if (uid != null) repository.getAllPrices(uid) else flowOf(emptyList())
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val affinityPrograms: StateFlow<List<AffinityProgram>> = _currentUserId
-        .flatMapLatest { uid ->
-            if (uid != null) repository.getAffinityPrograms(uid) else flowOf(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -130,29 +123,6 @@ class ManualComparatorViewModel @Inject constructor(
     fun deletePrice(id: String) {
         viewModelScope.launch {
             repository.deletePrice(id)
-                .onFailure { _error.value = it.message }
-        }
-    }
-
-    // --- Affinity programs ---
-    fun addAffinityProgram(program: AffinityProgram) {
-        val uid = _currentUserId.value ?: return
-        viewModelScope.launch {
-            repository.addAffinityProgram(program.copy(userId = uid))
-                .onFailure { _error.value = it.message }
-        }
-    }
-
-    fun updateAffinityProgram(program: AffinityProgram) {
-        viewModelScope.launch {
-            repository.updateAffinityProgram(program)
-                .onFailure { _error.value = it.message }
-        }
-    }
-
-    fun deleteAffinityProgram(id: String) {
-        viewModelScope.launch {
-            repository.deleteAffinityProgram(id)
                 .onFailure { _error.value = it.message }
         }
     }

@@ -154,6 +154,13 @@ class OfflineSyncManager @Inject constructor(
             @Suppress("UNCHECKED_CAST")
             val members = listDoc.get("members") as? List<String> ?: emptyList()
             if (members.size <= 1) {
+                // Firestore no borra las subcolecciones: primero los productos (si no, quedan huerfanos)
+                val products = ref.collection(PRODUCTS_SUBCOLLECTION).get().await().documents
+                products.chunked(400).forEach { chunk ->
+                    val batch = firestore.batch()
+                    chunk.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                }
                 ref.delete().await()
                 return
             }

@@ -1,5 +1,18 @@
 # Changelog - Uh No Habia
 
+## v1.12.0
+- Búsqueda de productos (Tour y backend): elige el tamaño habitual más barato por litro/kilo (leche de 1 L,
+  no el sachet de 200 ml); sin importar tildes; palabra entera primero; descarta variantes y cosas que no son
+  comida ("aceite" para motores, "Sin Azúcar", huevo de Pascua). Si un súper no tiene el producto, queda faltante.
+- "Eliminar cuenta" en Ajustes (requisito de Google Play): `DELETE /account` borra los datos en Firestore,
+  desvincula Alexa y elimina el usuario; las listas compartidas siguen para los demás.
+- Productos frecuentes, voz e importación clasifican también lo que había quedado en "Otros" / 📦.
+- Borrar una lista borra también sus productos en la nube (quedaban huérfanos).
+- APIs al día sin avisos de deprecación: `OutlinedSecureTextField` para contraseñas, `SwipeToDismissBox` con
+  `onDismiss`, `rememberBottomSheetState`, widget con `RemoteCollectionItems` (Android 12+), FCM sin `onNewToken`.
+- Se quita el cliente de "Optimizar" (ya no se usaba) y restos de Afinidad.
+- Textos: "Las contraseñas no coinciden.", "ícono", nombre de la app "Uh No Había".
+
 ## v1.11.0
 - "Mis bancos y promos": una sola pantalla (inicio y Ajustes) con tus promos propias y "La tengo" en las
   de los súper, con búsqueda y "marcar todas" por banco. La usan el Tour, Precios y el comparador manual.

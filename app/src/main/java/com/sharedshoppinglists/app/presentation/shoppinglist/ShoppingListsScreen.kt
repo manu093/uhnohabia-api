@@ -474,7 +474,7 @@ private fun DuplicateListDialog(lists: List<ShoppingList>, onDismiss: () -> Unit
 private fun EditEmojiDialog(currentEmoji: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(currentEmoji.ifBlank { "\uD83D\uDED2" }) }
     val emojis = listOf("\uD83D\uDED2", "\uD83D\uDCCB", "\uD83C\uDFE0", "\uD83C\uDF7D\uFE0F", "\uD83C\uDF89", "\uD83C\uDF81", "\u2764\uFE0F", "\uD83D\uDC76", "\uD83D\uDC36", "\uD83D\uDC31", "\uD83C\uDFEB", "\uD83C\uDFE2", "\u2708\uFE0F", "\uD83C\uDFD6\uFE0F", "\uD83C\uDFCB\uFE0F", "\uD83D\uDC85", "\uD83D\uDC8A", "\uD83C\uDF53", "\uD83E\uDD6C", "\uD83E\uDDC0", "\uD83C\uDF70", "\uD83C\uDF7A", "\uD83E\uDDF9", "\uD83E\uDDF4")
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Cambiar icono") },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Cambiar ícono") },
         text = {
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6), modifier = Modifier.height(160.dp),

@@ -64,7 +64,7 @@ fun AddEditListDialog(
                 // Emoji grid
                 if (showEmojiPicker) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Elegir icono", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                    Text("Elegir ícono", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(8.dp))
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(6),

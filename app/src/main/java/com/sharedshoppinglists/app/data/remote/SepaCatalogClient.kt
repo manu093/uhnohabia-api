@@ -64,7 +64,6 @@ interface SepaCatalogClient {
     suspend fun getPrecios(ids: List<String>): List<SepaProductInfo>?
     suspend fun getMediosPago(): List<com.sharedshoppinglists.app.domain.model.MedioPago>
     suspend fun buscarOpciones(query: String): List<com.sharedshoppinglists.app.domain.model.OpcionProducto>
-    suspend fun optimizar(request: com.sharedshoppinglists.app.domain.model.OptimizarRequest): com.sharedshoppinglists.app.domain.model.OptimizationResult?
 }
 
 /** optString devuelve el texto "null" cuando el JSON trae null: aca queda vacio. */
@@ -215,83 +214,4 @@ class SepaCatalogClientImpl @Inject constructor(
         }
     }
 
-    override suspend fun optimizar(request: com.sharedshoppinglists.app.domain.model.OptimizarRequest): com.sharedshoppinglists.app.domain.model.OptimizationResult? = withContext(Dispatchers.IO) {
-        try {
-            val jsonBody = JSONObject().apply {
-                put("productos", org.json.JSONArray().apply {
-                    request.productos.forEach { p ->
-                        put(JSONObject().apply {
-                            p.productoId?.let { put("producto_id", it) }
-                            p.nombre?.let { put("nombre", it) }
-                            put("cantidad", p.cantidad)
-                            if (p.unidad.isNotBlank()) put("unidad", p.unidad)
-                        })
-                    }
-                })
-                put("medios_pago_ids", org.json.JSONArray(request.mediosPagoIds))
-                put("tarjetas_seleccionadas", JSONObject(request.tarjetasSeleccionadas.mapValues { org.json.JSONArray(it.value) }))
-                put("dia_semana", request.diaSemana)
-                if (request.cadenas.isNotEmpty()) put("cadenas", org.json.JSONArray(request.cadenas))
-            }
-            val reqBody = jsonBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val req = Request.Builder().url("$baseUrl/catalog/optimizar").post(reqBody)
-                .header("User-Agent", "UhNoHabia-Android/1.0").header("Content-Type", "application/json").build()
-            val resp = httpClient.newCall(req).execute()
-            if (!resp.isSuccessful) return@withContext null
-            val body = resp.body.string() ?: return@withContext null
-            val o = JSONObject(body)
-            val pagos = o.optJSONArray("distribucionPagos") ?: org.json.JSONArray()
-            val ranking = o.optJSONArray("rankingCadenas") ?: org.json.JSONArray()
-            val faltantes = o.optJSONArray("productosFaltantes") ?: org.json.JSONArray()
-            val seleccionados = o.optJSONArray("productosSeleccionados") ?: org.json.JSONArray()
-            com.sharedshoppinglists.app.domain.model.OptimizationResult(
-                cadenaRecomendada = if (o.isNull("cadenaRecomendada")) null else o.getString("cadenaRecomendada"),
-                totalOriginal = o.optDouble("totalOriginal", 0.0),
-                totalFinal = o.optDouble("totalFinal", 0.0),
-                ahorroTotal = o.optDouble("ahorroTotal", 0.0),
-                ahorroPorcentaje = o.optDouble("ahorroPorcentaje", 0.0),
-                distribucionPagos = (0 until pagos.length()).map { i ->
-                    val p = pagos.getJSONObject(i)
-                    com.sharedshoppinglists.app.domain.model.PagoDistribuido(
-                        p.getString("medioPago"), if (p.isNull("tarjeta")) null else p.getString("tarjeta"),
-                        p.getDouble("monto"), p.getDouble("descuentoPct"),
-                        p.getDouble("ahorro"), p.getBoolean("topeAplicado"))
-                },
-                productosFaltantes = (0 until faltantes.length()).map { faltantes.getString(it) },
-                productosSeleccionados = (0 until seleccionados.length()).map { i ->
-                    val s = seleccionados.getJSONObject(i)
-                    com.sharedshoppinglists.app.domain.model.ProductoSeleccionado(
-                        s.getString("nombre"), s.str("marca"),
-                        s.getDouble("precio"), s.optInt("cantidad", 1), s.str("busqueda"))
-                },
-                rankingCadenas = (0 until ranking.length()).map { i ->
-                    val r = ranking.getJSONObject(i)
-                    val rPagos = r.optJSONArray("distribucionPagos") ?: org.json.JSONArray()
-                    val rFalt = r.optJSONArray("productosFaltantes") ?: org.json.JSONArray()
-                    val rSel = r.optJSONArray("productosSeleccionados") ?: org.json.JSONArray()
-                    com.sharedshoppinglists.app.domain.model.CadenaRanking(
-                        cadena = r.getString("cadena"),
-                        totalOriginal = r.optDouble("totalOriginal", 0.0),
-                        totalFinal = r.getDouble("totalFinal"),
-                        ahorro = r.getDouble("ahorro"),
-                        ahorroPorcentaje = r.optDouble("ahorroPorcentaje", 0.0),
-                        distribucionPagos = (0 until rPagos.length()).map { j ->
-                            val p2 = rPagos.getJSONObject(j)
-                            com.sharedshoppinglists.app.domain.model.PagoDistribuido(
-                                p2.getString("medioPago"), if (p2.isNull("tarjeta")) null else p2.getString("tarjeta"),
-                                p2.getDouble("monto"), p2.getDouble("descuentoPct"),
-                                p2.getDouble("ahorro"), p2.getBoolean("topeAplicado"))
-                        },
-                        productosFaltantes = (0 until rFalt.length()).map { j -> rFalt.getString(j) },
-                        productosSeleccionados = (0 until rSel.length()).map { j ->
-                            val s2 = rSel.getJSONObject(j)
-                            com.sharedshoppinglists.app.domain.model.ProductoSeleccionado(
-                                s2.getString("nombre"), s2.getString("marca"),
-                                s2.getDouble("precio"), s2.optInt("cantidad", 1), s2.str("busqueda"))
-                        }
-                    )
-                }
-            )
-        } catch (_: Exception) { null }
-    }
 }

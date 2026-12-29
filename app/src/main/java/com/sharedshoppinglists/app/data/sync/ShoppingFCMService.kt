@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app.data.sync
+package com.sharedshoppinglists.app.data.sync
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,9 +19,7 @@ class ShoppingFCMService : FirebaseMessagingService() {
         if (body.isNotBlank()) showNotification(title, body)
     }
 
-    override fun onNewToken(token: String) {
-        // Token is saved when user logs in via AuthRepository
-    }
+    // El token FCM se guarda al iniciar sesion (AuthRepository); no hace falta onNewToken/onRegistered.
 
     private fun showNotification(title: String, body: String) {
         val channelId = "shopping_updates"

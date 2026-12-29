@@ -38,8 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,11 +51,13 @@ fun RegisterScreen(
     val authState by viewModel.authState.collectAsStateWithLifecycle()
 
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var confirmPassword by rememberSaveable { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
-    var confirmVisible by rememberSaveable { mutableStateOf(false) }
+    val passwordState = androidx.compose.foundation.text.input.rememberTextFieldState()
+    val confirmState = androidx.compose.foundation.text.input.rememberTextFieldState()
+    val password = passwordState.text.toString()
+    val confirmPassword = confirmState.text.toString()
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
+    // Al corregir la contraseña se borra el aviso
+    androidx.compose.runtime.LaunchedEffect(password, confirmPassword) { localError = null }
 
     LaunchedEffect(authState) {
         if (authState is AuthState.Success) {
@@ -96,48 +96,12 @@ fun RegisterScreen(
             Spacer(Modifier.height(12.dp))
 
             // Password
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it; localError = null },
-                label = { Text("Contrase\u00f1a") },
-                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = if (passwordVisible) "Ocultar contrase\u00f1a" else "Mostrar contrase\u00f1a"
-                        )
-                    }
-                },
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
+            PasswordField(passwordState, "Contraseña")
 
             Spacer(Modifier.height(12.dp))
 
             // Confirm password
-            OutlinedTextField(
-                value = confirmPassword,
-                onValueChange = { confirmPassword = it; localError = null },
-                label = { Text("Confirmar contrase\u00f1a") },
-                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
-                trailingIcon = {
-                    IconButton(onClick = { confirmVisible = !confirmVisible }) {
-                        Icon(
-                            if (confirmVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = if (confirmVisible) "Ocultar contrase\u00f1a" else "Mostrar contrase\u00f1a"
-                        )
-                    }
-                },
-                visualTransformation = if (confirmVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
-            )
+            PasswordField(confirmState, "Confirmar contraseña")
 
             val errorMessage = localError ?: (authState as? AuthState.Error)?.message
             if (errorMessage != null) {
@@ -153,7 +117,7 @@ fun RegisterScreen(
             Button(
                 onClick = {
                     if (password != confirmPassword) {
-                        localError = "Los datos ingresados no son v\u00e1lidos. Por favor, verifique e intente nuevamente."
+                        localError = "Las contraseñas no coinciden."
                     } else {
                         localError = null
                         viewModel.register(email, password)

@@ -124,3 +124,19 @@ a.b{{display:block;margin:14px 0;padding:14px;border-radius:12px;text-decoration
 <a class="b p" href="{open_app}">Abrir en la app</a>
 <a class="b s" href="{html.escape(PUBLIC_BASE_URL, quote=True)}/app/download">Descargar la app</a>
 <p>Si no tenés la app, descargala, iniciá sesión y volvé a tocar el link.</p></body></html>"""
+
+
+@router.delete("/account")
+def delete_account(user: User = Depends(current_user)):
+    """Borra la cuenta del usuario que llama: datos en Firestore, Alexa y el usuario de Firebase Auth."""
+    from firebase_admin import auth as fb_auth
+    from api import account, alexa_tokens
+    try:
+        stats = account.delete_user_data(fb.db, user.uid)
+        alexa_tokens.revoke_uid(user.uid)
+        fb_auth.delete_user(user.uid)
+    except Exception:
+        log.exception("No se pudo borrar la cuenta %s", user.uid)
+        raise HTTPException(500, "No se pudo borrar la cuenta. Probá de nuevo en un rato.")
+    log.info("Cuenta borrada %s: %s", user.uid, stats)
+    return {"ok": True}

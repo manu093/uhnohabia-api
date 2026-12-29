@@ -196,7 +196,12 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                 onExportClick = { navController.navigate(Screen.Export.route) },
                 onChainSelectionClick = { navController.navigate(Screen.ChainSelection.route) },
                 onPriceAlertsClick = { navController.navigate(Screen.PriceAlerts.route) },
-                onLogout = { logout() }
+                onLogout = { logout() },
+                onDeleteAccount = { onError ->
+                    authViewModel.deleteAccount(
+                        onDone = { navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } } },
+                        onError = onError)
+                }
             )
         }
         composable(Screen.ChainSelection.route) {

@@ -54,6 +54,7 @@ Para compilar usá JDK 21 (AGP 9.5, Gradle 9.9). La URL del backend se puede cam
   - En el tour solo se usan las promos propias del usuario y las del sistema marcadas "La tengo".
   - "¿Qué día conviene?" calcula el tour para los 7 días en paralelo.
   - `POST /catalog/optimizar` (`api/optimizer.py`) sigue en el backend para versiones viejas de la app.
+- **Eliminar cuenta** (Ajustes → Cuenta): `DELETE /account` (`api/account.py`) con el ID token de Firebase.
 - **Alexa** (`alexa/`, `api/routers/voice.py`): agregar productos por voz; si no se dice la lista,
   usa la última modificada.
 

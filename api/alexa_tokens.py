@@ -51,6 +51,15 @@ def issue(uid: str) -> str:
     return token
 
 
+def revoke_uid(uid: str) -> None:
+    """Desvincula Alexa de esa cuenta (borrado de cuenta)."""
+    for h in [h for h, u in _cache.items() if u == uid]:
+        _cache.pop(h, None)
+    if db.enabled():
+        with db.cursor(commit=True) as cur:
+            cur.execute("DELETE FROM alexa_tokens WHERE uid=%s", (uid,))
+
+
 def uid_for(token: str) -> str:
     if not token:
         return ""

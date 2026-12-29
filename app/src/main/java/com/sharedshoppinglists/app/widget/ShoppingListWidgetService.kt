@@ -33,31 +33,28 @@ class ShoppingListRemoteViewsFactory(
         items = WidgetDataHelper.getProducts(context, widgetId)
     }
 
-    override fun getViewAt(position: Int): RemoteViews {
-        if (position >= items.size) return RemoteViews(context.packageName, R.layout.widget_item)
-        val item = items[position]
-        val views = RemoteViews(context.packageName, R.layout.widget_item)
+    override fun getViewAt(position: Int): RemoteViews =
+        if (position >= items.size) RemoteViews(context.packageName, R.layout.widget_item)
+        else widgetItemViews(context, items[position])
+}
 
-        val checkMark = if (item.isPurchased) "✅" else "⬜"
-        val displayText = "$checkMark ${item.emoji} ${item.name}"
-        views.setTextViewText(R.id.widget_item_name, displayText)
-        views.setTextViewText(R.id.widget_item_qty, "${item.quantity.toInt()} ${item.unit}")
 
-        // Strikethrough for purchased items
-        if (item.isPurchased) {
-            views.setInt(R.id.widget_item_name, "setPaintFlags", android.graphics.Paint.STRIKE_THRU_TEXT_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
-            views.setTextColor(R.id.widget_item_name, 0x80FFFFFF.toInt())
-            views.setTextColor(R.id.widget_item_qty, 0x50FFFFFF.toInt())
-        } else {
-            views.setInt(R.id.widget_item_name, "setPaintFlags", android.graphics.Paint.ANTI_ALIAS_FLAG)
-            views.setTextColor(R.id.widget_item_name, 0xFFFFFFFF.toInt())
-            views.setTextColor(R.id.widget_item_qty, 0x80FFFFFF.toInt())
-        }
-
-        // Fill in toggle intent
-        val fillIntent = Intent().apply { putExtra("product_id", item.id) }
-        views.setOnClickFillInIntent(R.id.widget_item_root, fillIntent)
-
-        return views
+/** Fila del widget: ✅/⬜, emoji, nombre (tachado si ya se compro) y cantidad. */
+fun widgetItemViews(context: Context, item: WidgetProduct): RemoteViews {
+    val views = RemoteViews(context.packageName, R.layout.widget_item)
+    val checkMark = if (item.isPurchased) "✅" else "⬜"
+    views.setTextViewText(R.id.widget_item_name, "$checkMark ${item.emoji} ${item.name}")
+    views.setTextViewText(R.id.widget_item_qty, "${com.sharedshoppinglists.app.presentation.common.qty(item.quantity)} ${item.unit}")
+    if (item.isPurchased) {
+        views.setInt(R.id.widget_item_name, "setPaintFlags", android.graphics.Paint.STRIKE_THRU_TEXT_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+        views.setTextColor(R.id.widget_item_name, 0x80FFFFFF.toInt())
+        views.setTextColor(R.id.widget_item_qty, 0x50FFFFFF.toInt())
+    } else {
+        views.setInt(R.id.widget_item_name, "setPaintFlags", android.graphics.Paint.ANTI_ALIAS_FLAG)
+        views.setTextColor(R.id.widget_item_name, 0xFFFFFFFF.toInt())
+        views.setTextColor(R.id.widget_item_qty, 0x80FFFFFF.toInt())
     }
+    // Tocar la fila marca/desmarca (usa el template del provider)
+    views.setOnClickFillInIntent(R.id.widget_item_root, Intent().apply { putExtra("product_id", item.id) })
+    return views
 }

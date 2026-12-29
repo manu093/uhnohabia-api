@@ -58,6 +58,15 @@ class ShareApiClient @Inject constructor(
         call("POST", "/share/invitations/$invitationId/decline")
     }
 
+    /** Borra la cuenta y todos sus datos en el servidor (Firestore, Alexa y Firebase Auth). */
+    suspend fun deleteAccount() {
+        call("DELETE", "/account")
+    }
+
+    private companion object {
+        val FASTAPI_DEFAULTS = setOf("Not Found", "Method Not Allowed", "Internal Server Error", "Unauthorized", "Forbidden")
+    }
+
     private suspend fun call(method: String, path: String, body: JSONObject? = null): String {
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw IllegalStateException("Iniciá sesión para compartir listas.")
@@ -78,9 +87,13 @@ class ShareApiClient @Inject constructor(
                 val text = resp.body.string().orEmpty()
                 if (!resp.isSuccessful) {
                     // FastAPI devuelve {"detail": "mensaje"}
+                    // Los mensajes por defecto de FastAPI vienen en ingles ("Not Found"): esos no se muestran
                     val detail = runCatching { JSONObject(text).optString("detail") }.getOrNull()
+                        ?.takeIf { it.isNotBlank() && it !in FASTAPI_DEFAULTS }
                     throw IllegalStateException(
-                        detail?.takeIf { it.isNotBlank() } ?: "No se pudo conectar con el servidor (${resp.code})."
+                        detail ?: if (resp.code == 404 || resp.code == 405)
+                            "El servidor todavía no tiene esta función. Probá de nuevo más tarde."
+                        else "No se pudo conectar con el servidor (${resp.code})."
                     )
                 }
                 text

@@ -62,7 +62,7 @@ fun ChainSelectionScreen(onBack: () -> Unit) {
             ) {
                 item {
                     Text(
-                        "Seleccioná dónde comprás habitualmente para optimizar precios.",
+                        "Seleccioná dónde comprás habitualmente: el Tour de compras solo arma recorridos con esas cadenas.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)

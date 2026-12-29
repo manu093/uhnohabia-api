@@ -1,6 +1,6 @@
 {
-  "versionCode": 37,
-  "versionName": "1.11.0",
-  "releaseNotes": "Todo en un lugar: 'Mis bancos y promos' junta tus tarjetas, billeteras y promos (lo usan el Tour, Precios y el comparador; lo que tenias cargado se pasa solo). El Tour ahora te dice que dia conviene comprar. Cerrar sesion funciona bien, cambiar el tema ya no te saca de la pantalla, cantidades con decimales, categorias automaticas al cargar a mano o por voz y muchos textos corregidos.",
+  "versionCode": 38,
+  "versionName": "1.12.0",
+  "releaseNotes": "Precios del Tour mas reales: elige el envase de tamaño normal (leche de 1 litro, no el sachet chico), busca sin importar tildes y ya no confunde aceite con aceite para motores. Nueva opcion Eliminar cuenta en Ajustes. Los productos frecuentes se ordenan solos en su categoria y el widget anda mejor en Android 12 o mas nuevo.",
   "forceUpdate": false
 }

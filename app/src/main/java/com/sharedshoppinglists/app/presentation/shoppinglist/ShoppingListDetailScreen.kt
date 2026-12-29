@@ -385,15 +385,8 @@ fun ShoppingListDetailScreen(
 private fun SwipeToDismissProduct(
     product: Product, onToggle: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onLongPress: () -> Unit
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> { onDelete(); true }
-                SwipeToDismissBoxValue.StartToEnd -> { onToggle(); true }
-                else -> false
-            }
-        }
-    )
+    val dismissState = rememberSwipeToDismissBoxState()
+    val swipeScope = androidx.compose.runtime.rememberCoroutineScope()
     SwipeToDismissBox(
         state = dismissState,
         backgroundContent = {
@@ -421,7 +414,18 @@ private fun SwipeToDismissProduct(
             }
         },
         enableDismissFromStartToEnd = !product.isPurchased,
-        enableDismissFromEndToStart = true
+        enableDismissFromEndToStart = true,
+        onDismiss = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.EndToStart -> onDelete()
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onToggle()
+                    // El producto sigue en la lista (comprado): la fila vuelve a su lugar
+                    swipeScope.launch { dismissState.reset() }
+                }
+                else -> Unit
+            }
+        }
     ) {
         ThemedProductItem(product = product, onTogglePurchased = onToggle, onEdit = onEdit, onDelete = onDelete, onLongPress = onLongPress)
     }
@@ -430,7 +434,7 @@ private fun SwipeToDismissProduct(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MoveToCategorySheet(product: Product, categories: List<CustomCategory>, onDismiss: () -> Unit, onMove: (CustomCategory) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberBottomSheetState(initialValue = androidx.compose.material3.SheetValue.Hidden)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text("Mover \"${product.name}\" a:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 16.dp))
             categories.forEach { category ->
