@@ -97,3 +97,12 @@ def test_history_and_prices_without_db(client):
     assert client.get("/catalog/historial?id=Jumbo_1").json() == {"id": "Jumbo_1", "puntos": []}
     assert client.get("/catalog/precios?ids=Jumbo_1,DIA_2").json() == []
     assert client.get("/catalog/historial?id=x").status_code == 422
+
+
+def test_singular_and_word_regex():
+    assert catalog._singular("leches") == "leche"
+    assert catalog._singular("panes") == "pan"
+    assert catalog._singular("papas") == "papa"
+    assert catalog._singular("pan") == "pan"
+    assert catalog._word_regex("pan") == r"\mpan\M"
+    assert catalog._word_regex("yerba") == r"\myerba"

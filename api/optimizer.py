@@ -43,10 +43,17 @@ def units_needed(product_name: str, qty: float, unit: str | None) -> float:
     return max(1, math.ceil(needed / weight))
 
 
+def _day_key(d: str) -> str:
+    """'Sábados', 'sabado', 'SÁBADO' -> 'sabado' (la base guarda algunos dias en plural)."""
+    from api.voice_parser import normalize
+    d = normalize(d or "")
+    return d[:-1] if d.endswith("s") and d not in ("lunes", "martes", "miercoles", "jueves", "viernes") else d
+
+
 def promo_applies(promo_dia: str | None, dia: str | None) -> bool:
     if not promo_dia or not dia:
         return True
-    return promo_dia.lower() == dia.lower()
+    return _day_key(promo_dia) == _day_key(dia)
 
 
 def card_ok(tarjeta: str | None, medio_id, tarjetas_sel: dict) -> bool:
@@ -102,6 +109,22 @@ class PriceLookup(Protocol):
         """Hasta 10 (nombre, marca, precio) que matchean la busqueda en la cadena."""
     def realtime(self, cadena: str, nombre: str) -> tuple | None:
         """(nombre, marca, precio) buscando en vivo en la web de la cadena."""
+
+
+# Palabras que indican una variante del producto. Si la busqueda no las pide, ese candidato
+# va despues: "leche" no deberia elegir "leche chocolatada 200 ml" por ser la mas barata.
+VARIANT_WORDS = frozenset({
+    "chocolatada", "chocolate", "saborizada", "saborizado", "sabor", "frutilla", "vainilla", "banana",
+    "condensada", "polvo", "infantil", "bebible", "mini", "snack", "rallado", "rallada", "light",
+    "descremada", "descremado", "deslactosada", "zero", "diet", "cero", "relleno", "rellena",
+})
+
+
+def variant_penalty(query: str, name: str) -> int:
+    """Cuantas palabras de variante tiene el nombre que la busqueda no menciona."""
+    from api.voice_parser import normalize
+    q = set(normalize(query).split())
+    return sum(1 for w in set(normalize(name).split()) if w in VARIANT_WORDS and w not in q)
 
 
 def _pick_for_chain(cadena: str, prod: dict, lookup: PriceLookup) -> dict | None:
@@ -169,8 +192,9 @@ def optimize(productos: list[dict], cadenas: list[str], promos: list[tuple], loo
             "distribucionPagos": pagos, "productosFaltantes": missing, "productosSeleccionados": selected,
         })
 
-    # Orden por precio final (la app avisa aparte si a la recomendada le faltan productos).
-    ranking.sort(key=lambda r: r["totalFinal"])
+    # Primero la que tiene mas productos de la lista y despues la mas barata: si no, una cadena a la
+    # que le faltan productos "gana" justamente por faltarle (el total sale mas bajo).
+    ranking.sort(key=lambda r: (len(r["productosFaltantes"]), r["totalFinal"]))
     best = ranking[0] if ranking else None
     return {
         "cadenaRecomendada": best["cadena"] if best else None,

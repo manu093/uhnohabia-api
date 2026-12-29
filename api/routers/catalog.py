@@ -1,5 +1,6 @@
 """Catalogo de productos/precios (Postgres) y optimizador de compra."""
 import logging
+import re
 import threading
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ from psycopg2.extras import execute_values
 
 from api import db, scraper
 from api.config import SCRAPER_KEY, secret_matches
-from api.optimizer import optimize
+from api.optimizer import optimize, variant_penalty
 from api.sources import VTEX_REALTIME_STORES, min_price_for, sepa_get, vtex_offer, vtex_search
 
 log = logging.getLogger(__name__)
@@ -318,6 +319,19 @@ def catalog_buscar_opciones(q: str = Query(..., min_length=2)):
     return list(groups.values())[:50]
 
 
+def _singular(w: str) -> str:
+    """Singular simple: "panes" -> "pan", "flores" -> "flor", "leches"/"papas" -> "leche"/"papa"."""
+    if len(w) > 4 and w.endswith("es") and w[-3] in "lrndzj":
+        return w[:-2]
+    return w[:-1] if len(w) > 3 and w.endswith("s") else w
+
+
+def _word_regex(w: str) -> str:
+    """Regex de Postgres: la palabra empieza ahi; si es corta (pan, te, sal) tiene que ser entera."""
+    esc = re.escape(w)
+    return r"\m" + esc + (r"\M" if len(w) <= 3 else "")
+
+
 class _DbLookup:
     """Implementacion de optimizer.PriceLookup sobre Postgres + VTEX en vivo."""
 
@@ -339,11 +353,24 @@ class _DbLookup:
         words = nombre_lower.split()
         if not words:
             return []
-        conditions = " AND ".join(["nombre_lower LIKE %s"] * len(words))
-        self.cur.execute(f"""SELECT nombre,marca,precio FROM vtex_productos
-            WHERE cadena=%s AND {conditions}
-            ORDER BY CASE WHEN nombre_lower LIKE %s THEN 0 WHEN nombre_lower LIKE %s THEN 1 ELSE 2 END, precio
-            LIMIT 10""", [cadena] + [f"%{w}%" for w in words] + [f"{nombre_lower}%", f"{words[0]}%"])
+        rows = self._candidates(cadena, nombre_lower, words)
+        if not rows:
+            # "leches", "papas", "galletitas": se reintenta en singular.
+            singular = [_singular(w) for w in words]
+            if singular != words:
+                rows = self._candidates(cadena, " ".join(singular), singular)
+        # Las variantes que no se pidieron (chocolatada, en polvo...) van despues.
+        rows.sort(key=lambda r: (variant_penalty(nombre, r[0]), r[3], r[2]))
+        return [r[:3] for r in rows[:10]]
+
+    def _candidates(self, cadena, nombre_lower, words):
+        # Cada palabra tiene que ser el comienzo de una palabra del nombre ("pan" no trae "panal").
+        conditions = " AND ".join(["nombre_lower ~ %s"] * len(words))
+        self.cur.execute(f"""SELECT nombre,marca,precio,
+            CASE WHEN nombre_lower LIKE %s THEN 0 WHEN nombre_lower LIKE %s THEN 1 ELSE 2 END AS rk
+            FROM vtex_productos WHERE cadena=%s AND {conditions}
+            ORDER BY rk, precio LIMIT 40""",
+            [f"{nombre_lower}%", f"{words[0]}%", cadena] + [_word_regex(w) for w in words])
         return [r for r in self.cur.fetchall() if r[2] >= min_price_for(cadena)]
 
     def realtime(self, cadena, nombre):
@@ -369,11 +396,13 @@ def catalog_optimizar(body: dict):
         cadenas = [r[0] for r in cur.fetchall() if r[0]]
         promo_sql = ("SELECT cadena,banco,tarjeta,descuento_pct,dia_semana,tope_reintegro,medio_pago_id "
                      "FROM promos_bancarias")
+        # Solo las promos de los medios de pago que el usuario tiene (igual que el tour):
+        # sin medios elegidos no se aplica ningun descuento, en vez de todos los bancos.
         if medios_ids:
             cur.execute(promo_sql + " WHERE medio_pago_id IN %s", (tuple(medios_ids),))
+            promos = cur.fetchall()
         else:
-            cur.execute(promo_sql)
-        promos = cur.fetchall()
+            promos = []
         return optimize(
             productos=body.get("productos", []), cadenas=cadenas, promos=promos, lookup=_DbLookup(cur),
             dia=body.get("dia_semana", ""), tarjetas_sel=body.get("tarjetas_seleccionadas", {}),

@@ -132,3 +132,33 @@ def test_cadenas_filter_and_missing():
 def test_empty_result():
     res = optimize([], ["DIA"], [], FakeLookup(CATALOG))
     assert res["cadenaRecomendada"] is None and res["rankingCadenas"] == []
+
+
+def test_chain_missing_products_does_not_win_by_being_cheaper():
+    """Regresion: Coto salia recomendada porque le faltaba la leche (total mas bajo)."""
+    catalog = dict(CATALOG)
+    catalog["Coto_9"] = ("Yerba 500 g", "Playadito", 100, "Coto")
+    catalog["DIA_9"] = ("Yerba 500 g", "Playadito", 2000, "DIA")
+    del catalog["Coto_1"]  # Coto sin leche
+    productos = [{"producto_id": "cualquier_marca", "nombre": "leche", "cantidad": 1},
+                 {"producto_id": "cualquier_marca", "nombre": "yerba", "cantidad": 1}]
+    res = optimize(productos, ["DIA", "Coto"], [], FakeLookup(catalog))
+    assert res["cadenaRecomendada"] == "DIA" and res["productosFaltantes"] == []
+    assert [r["cadena"] for r in res["rankingCadenas"]] == ["DIA", "Coto"]
+
+
+def test_variant_penalty():
+    from api.optimizer import variant_penalty
+    assert variant_penalty("leche", "Leche Chocolatada DIA 200 Ml.") == 1
+    assert variant_penalty("leche", "Leche Entera La Serenísima 1 L") == 0
+    assert variant_penalty("leche chocolatada", "Leche Chocolatada DIA 200 Ml.") == 0
+    assert variant_penalty("dulce de leche", "Dulce de Leche Repostero") == 0
+
+
+def test_promo_day_ignores_accents_and_plural():
+    from api.optimizer import promo_applies
+    assert promo_applies("Sábados", "Sábado")
+    assert promo_applies("Sábados", "sabados")
+    assert promo_applies("Miércoles", "miercoles")
+    assert not promo_applies("Martes", "Jueves")
+    assert promo_applies(None, "Lunes")
