@@ -162,3 +162,61 @@ def test_promo_day_ignores_accents_and_plural():
     assert promo_applies("Miércoles", "miercoles")
     assert not promo_applies("Martes", "Jueves")
     assert promo_applies(None, "Lunes")
+
+
+def test_standard_size_prefers_liter_over_small_sachet():
+    from api.optimizer import pick_standard_size
+    rows = [
+        ("Leche Entera La Serenisima 200 Ml", "LS", 1400.0, 0),
+        ("Leche Entera Sancor 1 L", "Sancor", 1650.0, 0),
+        ("Leche Entera La Serenisima 1 L", "LS", 1800.0, 0),
+        ("Leche Entera Tregar 1 L", "Tregar", 1700.0, 0),
+        ("Leche Chocolatada 1 L", "X", 900.0, 1),  # variante: no compite
+    ]
+    assert pick_standard_size(rows)[0] == "Leche Entera Sancor 1 L"
+
+
+def test_standard_size_falls_back_without_comparable_sizes():
+    from api.optimizer import pick_standard_size
+    rows = [("Pan Mignon", "", 500.0, 0), ("Pan Lactal 350 g", "", 900.0, 0)]
+    assert pick_standard_size(rows)[0] == "Pan Mignon"
+    # tres candidatos sin tamaño: el primero
+    assert pick_standard_size([("A", "", 3.0), ("B", "", 1.0), ("C", "", 2.0)])[0] == "A"
+
+
+def test_variant_penalty_non_food_and_dessert():
+    from api.optimizer import variant_penalty
+    assert variant_penalty("aceite", "Aceite Para Motores De 2 Tiempos Bardahl 100 Ml") >= 1
+    assert variant_penalty("aceite", "Aceite Girasol Natura 900 Ml") == 0
+    assert variant_penalty("leches", "Postre La Montevideana Tres Leches 6u 552g") >= 1
+
+
+def test_weak_variant_rows_are_dropped():
+    from api.optimizer import _pick_for_chain
+
+    class L:
+        def candidates(self, cadena, nombre):
+            return [("Gaseosa Coca-Cola Sin Azúcar 220 Ml", "", 1300.0, (2, 2))]
+
+        def realtime(self, cadena, nombre):
+            return None
+
+    assert _pick_for_chain("Coto", {"producto_id": "cualquier_marca", "nombre": "azucar", "cantidad": 1,
+                                    "unidad": "unidad"}, L()) is None
+
+
+def test_standard_size_uses_most_common_size():
+    from api.optimizer import pick_standard_size
+    g = (0, 0)
+    rows = [("Leche A 200ml", "", 1289.0, g), ("Leche B 200 cc", "", 1409.0, g), ("Leche C 1 L", "", 2019.0, g),
+            ("Leche D 1 L", "", 2229.0, g), ("Leche E 1 L", "", 2436.0, g), ("Leche F 190 ml", "", 2287.0, g)]
+    assert pick_standard_size(rows)[0] == "Leche C 1 L"
+
+
+def test_negated_plural_and_mixed_units():
+    from api.optimizer import pick_standard_size, variant_penalty
+    assert variant_penalty("azucar", "Mermelada Sin Azúcares Arcor 390 Grm") >= 1
+    g = (0, 0)
+    rows = [("Aceite De Girasol 120 Grs", "", 3300.0, g), ("Aceite Girasol A 900 Ml", "", 3960.0, g),
+            ("Aceite Girasol B 900 Ml", "", 4500.0, g), ("Aceite Girasol C 900 Ml", "", 4550.0, g)]
+    assert pick_standard_size(rows)[0] == "Aceite Girasol A 900 Ml"

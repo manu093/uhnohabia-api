@@ -43,6 +43,38 @@ def units_needed(product_name: str, qty: float, unit: str | None) -> float:
     return max(1, math.ceil(needed / weight))
 
 
+def pick_standard_size(rows: list) -> tuple:
+    """Para "1 leche" (unidad) elige el mas barato por litro/kilo entre los envases de tamaño habitual,
+    no el sachet de 200 ml que es el mas barato por envase. Habitual = entre la mitad y el doble del
+    tamaño mas comun entre los candidatos. Sin tamaños comparables, el primero (ya ordenado)."""
+    top = variant_of(rows[0])
+    if not extract_weight(rows[0][0])[0]:
+        return rows[0]   # lo mejor rankeado no tiene tamaño (huevos x 6, pan mignon): no se compara por peso
+    sized = [(r, extract_weight(r[0])) for r in rows if variant_of(r) == top]
+    sized = [(r, w, u) for r, (w, u) in sized if w]
+    if len(sized) < 3:
+        return rows[0]
+    # Se compara dentro de la unidad mas usada (un "aceite 120 grs" no se mezcla con los de 900 ml)
+    from collections import Counter
+    unit = Counter(u for _, _, u in sized).most_common(1)[0][0]
+    sized = [s for s in sized if s[2] == unit]
+    # Tamaño mas comun entre los candidatos (empate: el mas grande): 1 L en leche, 900 ml en aceite
+    counts = Counter(w for _, w, _ in sized)
+    common = max(counts, key=lambda w: (counts[w], w))
+    standard = [(r, w) for r, w, _ in sized if common / 2 <= w <= common * 2]
+    return min(standard, key=lambda rw: rw[0][2] / rw[1])[0] if standard else rows[0]
+
+
+def _weak_variant(row) -> bool:
+    g = variant_of(row)
+    return isinstance(g, tuple) and g[0] > 0 and g[1] >= 2
+
+
+def variant_of(row):
+    """Grupo de ranking que trae la fila (4to campo opcional: variante y coincidencia); 0 si no viene."""
+    return row[3] if len(row) > 3 else 0
+
+
 def _day_key(d: str) -> str:
     """'Sábados', 'sabado', 'SÁBADO' -> 'sabado' (la base guarda algunos dias en plural)."""
     from api.voice_parser import normalize
@@ -116,15 +148,45 @@ class PriceLookup(Protocol):
 VARIANT_WORDS = frozenset({
     "chocolatada", "chocolate", "saborizada", "saborizado", "sabor", "frutilla", "vainilla", "banana",
     "condensada", "polvo", "infantil", "bebible", "mini", "snack", "rallado", "rallada", "light",
-    "descremada", "descremado", "deslactosada", "zero", "diet", "cero", "relleno", "rellena",
+    "descremada", "descremado", "deslactosada", "zero", "diet", "cero", "relleno", "rellena", "postre",
+    # cosas que no son comida y comparten nombre ("aceite" para motores, "aceite corporal")
+    "motor", "motores", "tiempos", "lubricante", "corporal", "capilar", "bebe", "bebes", "masajes",
+    # presentaciones que no son "lo comun" si no se piden
+    "pascua", "triturado", "pulpa", "lata", "pure", "extracto", "salsa", "fritas", "pay", "cognac", "licor",
+    "azucarada", "azucarado", "azucarados", "azucaradas", "azucarero", "untable", "panchos", "hamburguesas",
+    "lactosa", "cherry", "fermentada", "fermentado", "modificada", "yogur", "gaseosa", "bebida", "saquitos", "manteca",
+    "impalpable", "cubeteado", "pelado", "pelados", "secos", "jamon",
+    "dulce", "budin", "alfajor", "galletita", "galletitas", "golosina", "caramelo", "caramelos", "helado",
 })
+
+
+def _plain_singular(w: str) -> str:
+    """'azucares' -> 'azucar', 'leches' -> 'leche', 'papas' -> 'papa'."""
+    if len(w) > 4 and w.endswith("es") and w[-3] in "lrndzj":
+        return w[:-2]
+    return w[:-1] if len(w) > 3 and w.endswith("s") else w
+
+
+def _variant_root(w: str) -> str:
+    """'rellenas' -> 'rellena', 'saborizados' -> 'saborizado' (para comparar con VARIANT_WORDS)."""
+    if w in VARIANT_WORDS:
+        return w
+    for cut in (1, 2):
+        if len(w) > 4 and w[-cut:] in ("s", "es") and w[:-cut] in VARIANT_WORDS:
+            return w[:-cut]
+    return w
 
 
 def variant_penalty(query: str, name: str) -> int:
     """Cuantas palabras de variante tiene el nombre que la busqueda no menciona."""
     from api.voice_parser import normalize
-    q = set(normalize(query).split())
-    return sum(1 for w in set(normalize(name).split()) if w in VARIANT_WORDS and w not in q)
+    q = {_variant_root(w) for w in normalize(query).split()}
+    words = normalize(name).split()
+    roots = {_variant_root(w) for w in words}
+    # "Sin Azúcar", "sin TACC": lo buscado aparece pero negado
+    qs = {_plain_singular(w) for w in normalize(query).split()}
+    negado = any(words[i] == "sin" and _plain_singular(words[i + 1]) in qs for i in range(len(words) - 1))
+    return sum(1 for w in roots if w in VARIANT_WORDS and w not in q) + (1 if negado else 0)
 
 
 def _pick_for_chain(cadena: str, prod: dict, lookup: PriceLookup) -> dict | None:
@@ -150,11 +212,14 @@ def _pick_for_chain(cadena: str, prod: dict, lookup: PriceLookup) -> dict | None
 
     # cualquier_marca: el mas barato de la cadena (por peso si la unidad es de peso)
     rows = lookup.candidates(cadena, nombre) if nombre.strip() else []
+    # Coincidencia debil (la palabra no esta al principio) y encima variante: "azucar" -> "Coca-Cola Sin
+    # Azúcar". Mejor marcarlo como faltante que estimar con otra cosa.
+    rows = [r for r in rows if not _weak_variant(r)]
     if rows:
         if unidad.lower().strip() in WEIGHT_UNITS:
             best = min(rows, key=lambda r: r[2] * units_needed(r[0], qty, unidad))
             return chosen(best, units_needed(best[0], qty, unidad))
-        return chosen(rows[0], qty)
+        return chosen(pick_standard_size(rows), qty)
     rt = lookup.realtime(cadena, nombre) if nombre.strip() else None
     if rt:
         return chosen(rt, units_needed(rt[0], qty, unidad))

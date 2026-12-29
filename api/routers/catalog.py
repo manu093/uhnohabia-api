@@ -326,10 +326,18 @@ def _singular(w: str) -> str:
     return w[:-1] if len(w) > 3 and w.endswith("s") else w
 
 
+_ACCENTS = {"a": "[aá]", "e": "[eé]", "i": "[ií]", "o": "[oó]", "u": "[uúü]",
+             "á": "[aá]", "é": "[eé]", "í": "[ií]", "ó": "[oó]", "ú": "[uúü]"}
+
+
+def _accent_re(s: str) -> str:
+    """Regex sin importar tildes: "azucar" encuentra "azúcar" (y al reves)."""
+    return "".join(_ACCENTS.get(ch, re.escape(ch)) for ch in s)
+
+
 def _word_regex(w: str) -> str:
     """Regex de Postgres: la palabra empieza ahi; si es corta (pan, te, sal) tiene que ser entera."""
-    esc = re.escape(w)
-    return r"\m" + esc + (r"\M" if len(w) <= 3 else "")
+    return r"\m" + _accent_re(w) + (r"\M" if len(w) <= 3 else "")
 
 
 class _DbLookup:
@@ -353,24 +361,30 @@ class _DbLookup:
         words = nombre_lower.split()
         if not words:
             return []
-        rows = self._candidates(cadena, nombre_lower, words)
-        if not rows:
-            # "leches", "papas", "galletitas": se reintenta en singular.
-            singular = [_singular(w) for w in words]
-            if singular != words:
-                rows = self._candidates(cadena, " ".join(singular), singular)
+        # Se busca en singular: "\mleche" encuentra "Leche Entera" y tambien "leches", mientras que
+        # "leches" solo encontraba cosas como "Postre Tres Leches".
+        singular = [_singular(w) for w in words]
+        rows = self._candidates(cadena, " ".join(singular), singular)
+        if not rows and singular != words:
+            rows = self._candidates(cadena, nombre_lower, words)
         # Las variantes que no se pidieron (chocolatada, en polvo...) van despues.
         rows.sort(key=lambda r: (variant_penalty(nombre, r[0]), r[3], r[2]))
-        return [r[:3] for r in rows[:10]]
+        # 4to campo: penalidad de variante, para que la eleccion por tamaño no mezcle chocolatada con leche.
+        # Se devuelven bastantes para que esa eleccion tenga envases de distintos tamaños.
+        return [(r[0], r[1], r[2], (variant_penalty(nombre, r[0]), r[3])) for r in rows[:30]]
 
     def _candidates(self, cadena, nombre_lower, words):
         # Cada palabra tiene que ser el comienzo de una palabra del nombre ("pan" no trae "panal").
+        # rk 0: arranca con lo buscado como palabra entera ("Azúcar Ledesma", no "Azucarero");
+        # 1: arranca con lo buscado; 2: la primera palabra entera en otro lado; 3: el resto.
         conditions = " AND ".join(["nombre_lower ~ %s"] * len(words))
+        full, first = _accent_re(nombre_lower), _accent_re(words[0])
         self.cur.execute(f"""SELECT nombre,marca,precio,
-            CASE WHEN nombre_lower LIKE %s THEN 0 WHEN nombre_lower LIKE %s THEN 1 ELSE 2 END AS rk
+            CASE WHEN nombre_lower ~ %s THEN 0 WHEN nombre_lower ~ %s THEN 1
+                 WHEN nombre_lower ~ %s THEN 2 ELSE 3 END AS rk
             FROM vtex_productos WHERE cadena=%s AND {conditions}
-            ORDER BY rk, precio LIMIT 40""",
-            [f"{nombre_lower}%", f"{words[0]}%", cadena] + [_word_regex(w) for w in words])
+            ORDER BY rk, precio LIMIT 60""",
+            ["^" + full + r"(e?s)?\M", "^" + full, r"\m" + first + r"(e?s)?\M", cadena] + [_word_regex(w) for w in words])
         return [r for r in self.cur.fetchall() if r[2] >= min_price_for(cadena)]
 
     def realtime(self, cadena, nombre):

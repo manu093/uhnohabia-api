@@ -104,5 +104,9 @@ def test_singular_and_word_regex():
     assert catalog._singular("panes") == "pan"
     assert catalog._singular("papas") == "papa"
     assert catalog._singular("pan") == "pan"
-    assert catalog._word_regex("pan") == r"\mpan\M"
-    assert catalog._word_regex("yerba") == r"\myerba"
+    assert catalog._word_regex("pan") == r"\mp[aá]n\M"
+    assert catalog._word_regex("yerba") == r"\my[eé]rb[aá]"
+    import re as _re
+    # sin importar tildes, en los dos sentidos
+    assert _re.search(catalog._accent_re("azucar"), "azúcar ledesma")
+    assert _re.search(catalog._accent_re("café"), "cafe molido")
