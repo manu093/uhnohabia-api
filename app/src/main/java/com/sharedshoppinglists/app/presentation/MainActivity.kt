@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         // Handle App Actions intent (Ok Google, agregá X a mi lista)
         val productFromVoice = intent?.getStringExtra("product_name")
         handleInviteLink(intent)
+        handleOpenScreen(intent)
 
         setContent {
             val designStyle = remember { getDesignStyle(this) }
@@ -99,6 +100,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleInviteLink(intent)
+        handleOpenScreen(intent)
+    }
+
+    /** Notificacion de baja de precio: abre "Alertas de precio" cuando la navegacion este lista. */
+    private fun handleOpenScreen(intent: android.content.Intent?) {
+        val target = intent?.getStringExtra(com.sharedshoppinglists.app.data.alerts.PriceAlertWorker.EXTRA_OPEN) ?: return
+        intent.removeExtra(com.sharedshoppinglists.app.data.alerts.PriceAlertWorker.EXTRA_OPEN)
+        if (target == com.sharedshoppinglists.app.data.alerts.PriceAlertWorker.OPEN_PRICE_ALERTS) pendingOpenScreen.value = Screen.PriceAlerts.route
     }
 
     /** Link de invitacion a una lista: ShoppingListViewModel la acepta al haber sesion. */
@@ -108,6 +117,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** Pantalla a abrir pedida desde una notificacion. */
+private val pendingOpenScreen = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
 @Composable
 fun UhNoHabiaTheme(content: @Composable () -> Unit) {
@@ -257,6 +269,14 @@ private fun MainContent(pendingProduct: String? = null) {
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val openScreen by pendingOpenScreen.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(openScreen, currentRoute, currentUser) {
+        val target = openScreen ?: return@LaunchedEffect
+        if (currentUser != null && currentRoute != null && currentRoute != Screen.Login.route) {
+            pendingOpenScreen.value = null
+            if (currentRoute != target) navController.navigate(target) { launchSingleTop = true }
+        }
+    }
     val bottomBarRoutes = remember {
         setOf(
             Screen.ShoppingLists.route,

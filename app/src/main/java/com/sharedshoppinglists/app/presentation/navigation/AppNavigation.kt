@@ -176,7 +176,13 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
         }
         composable(Screen.PriceCatalog.route) {
             val vm: PriceCatalogViewModel = hiltViewModel()
-            PriceCatalogScreen(viewModel = vm, onBack = { navController.popBackStack() })
+            PriceCatalogScreen(viewModel = vm, onBack = { navController.popBackStack() },
+                onOpenAlerts = { navController.navigate(Screen.PriceAlerts.route) })
+        }
+        composable(Screen.PriceAlerts.route) {
+            val vm: com.sharedshoppinglists.app.presentation.manualcomparator.PriceAlertsViewModel = hiltViewModel()
+            com.sharedshoppinglists.app.presentation.manualcomparator.PriceAlertsScreen(viewModel = vm,
+                onBack = { navController.popBackStack() })
         }
         composable(Screen.MyBankPromos.route) {
             val vm: PriceCatalogViewModel = hiltViewModel()

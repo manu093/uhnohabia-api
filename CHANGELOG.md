@@ -1,5 +1,15 @@
 # Changelog - Uh No Habia
 
+## v1.10.0
+- Historial de precios: tocar un producto en Precios muestra su evolucion de los ultimos 6 meses.
+- Alertas de precio: "Avisarme cuando baje" y pantalla "Alertas de precio"; un worker revisa cada 6 horas
+  y notifica bajas de al menos 3% y $50.
+- Marca de suba/baja del ultimo mes en cada producto del catalogo.
+- "Precios actualizados hace X horas" en inicio, Precios y Tour; en rojo si pasan mas de 36 horas.
+- Backend: tabla `precio_historial` (una fila por cambio, 365 dias), `/catalog/historial`, `/catalog/precios`
+  y `edadHoras` en `/catalog/status`. El scraper prueba la conexion a la base antes de empezar.
+- Tests de Room con Robolectric: DAOs del sync offline, alertas y migracion 8 -> 10 (esta ultima corre en el CI).
+
 ## v1.9.0
 - AGP 9.5 (Kotlin integrado), Gradle 9.9, Kotlin 2.4, KSP 2.3, compileSdk 37.2 (targetSdk 36).
 - Librerias al dia: Compose BOM 2026.12, Room 2.8 (codigo Kotlin), Hilt 2.61, Firebase BoM 35, OkHttp 5, WorkManager 2.12, Kotest 6.

@@ -19,6 +19,9 @@ kotest = "6.3.0"
 mockk = "1.14.13"
 junit = "6.1.3"
 coroutinesTest = "1.11.0"
+robolectric = "4.18.1"
+androidxTestCore = "1.7.0"
+junit4 = "4.13.2"
 okhttp = "5.5.1"
 playServicesCodeScanner = "16.1.0"
 workManager = "2.12.0"
@@ -94,6 +97,11 @@ mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 # Testing - JUnit (tests de estilo JUnit, conviven con Kotest)
 junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher" }
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junit" }
+junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
+androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 
 # Testing - Coroutines
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }

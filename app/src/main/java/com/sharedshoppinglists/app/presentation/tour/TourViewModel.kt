@@ -33,6 +33,7 @@ import javax.inject.Inject
 
 data class TourUiState(
     val items: List<TourItem> = emptyList(),
+    val catalogStatus: com.sharedshoppinglists.app.data.remote.CatalogStatus? = null,
     val removed: Set<String> = emptySet(),          // productos sacados del tour
     val dia: String = TourViewModel.today(),
     val maxSupers: Int = 3,
@@ -94,6 +95,7 @@ class TourViewModel @Inject constructor(
             recompute()
             runCatching { catalog.getCadenas() }.getOrNull()?.let { c -> _state.update { it.copy(cadenas = c) } }
             runCatching { catalog.getPromos() }.getOrNull()?.let { p -> _state.update { it.copy(dbPromos = p) } }
+            runCatching { catalog.getStatus() }.getOrNull()?.let { st -> _state.update { it.copy(catalogStatus = st) } }
         }
     }
 

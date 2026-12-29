@@ -70,6 +70,9 @@ Tabla `promos_bancarias` (columnas `clave` única y `fuente`):
   Si una cadena trae menos de 300 productos se conserva su catálogo anterior y la corrida falla.
 - `scripts/verificar_precios.py` toma una muestra por cadena y compara con el precio que muestra hoy
   cada web (sin credenciales). Corre después de cada scrapeo; el reporte queda en el resumen del job.
+- Historial: cada scrapeo agrega una fila en `precio_historial` solo para los productos cuyo precio
+  cambió (se guardan 365 días). La API lo expone en `/catalog/historial?id=` y `/catalog/precios?ids=`
+  (este último lo usa la app para las alertas de precio, que se revisan en el teléfono cada 6 horas).
 
 ## Deploy (Koyeb)
 

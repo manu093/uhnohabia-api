@@ -187,7 +187,10 @@ fun ShoppingListsScreen(
                                 Text("${lists.size} lista${if (lists.size > 1) "s" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             catalogStatus?.let { status ->
-                                if (status.lastRun.isNotBlank()) {
+                                if (status.edadHoras != null) {
+                                    Spacer(Modifier.height(2.dp))
+                                    com.sharedshoppinglists.app.presentation.common.CatalogFreshnessLabel(status)
+                                } else if (status.lastRun.isNotBlank()) {
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         "\uD83D\uDD04 Precios actualizados: ${formatDbDate(status.lastRun)}",

@@ -57,6 +57,7 @@ object AppModule {
     @Provides @Singleton fun provideShoppingListDao(db: AppDatabase) = db.shoppingListDao()
     @Provides @Singleton fun provideProductDao(db: AppDatabase) = db.productDao()
     @Provides @Singleton fun providePendingDeleteDao(db: AppDatabase) = db.pendingDeleteDao()
+    @Provides @Singleton fun providePriceWatchDao(db: AppDatabase) = db.priceWatchDao()
     @Provides @Singleton fun provideDiscountCardDao(db: AppDatabase) = db.discountCardDao()
     @Provides @Singleton fun provideCustomCategoryDao(db: AppDatabase) = db.customCategoryDao()
     @Provides @Singleton fun provideKnownProductDao(db: AppDatabase) = db.knownProductDao()

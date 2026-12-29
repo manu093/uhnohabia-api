@@ -20,13 +20,27 @@ data class SepaProductInfo(
     val cadena: String,
     val precio: Double,
     val precioLista: Double,
-    val imagen: String
+    val imagen: String,
+    /** Precio antes del ultimo cambio (si cambio en los ultimos 30 dias); 0 si no hay dato. */
+    val precioAnterior: Double = 0.0
 )
 
 data class CatalogStatus(
     val lastRun: String,
     val totalProducts: Int,
-    val totalCadenas: Int
+    val totalCadenas: Int,
+    /** Horas desde la ultima actualizacion del catalogo (calculado en el servidor). */
+    val edadHoras: Double? = null
+)
+
+data class PricePoint(val fecha: String, val precio: Double)
+
+data class PriceHistory(
+    val puntos: List<PricePoint>,
+    val precioInicial: Double?,
+    val precioActual: Double?,
+    val minimo: Double?,
+    val maximo: Double?
 )
 
 data class PromoBancaria(
@@ -46,6 +60,8 @@ interface SepaCatalogClient {
     suspend fun getMarcas(query: String? = null): List<String>
     suspend fun getPromos(cadena: String? = null): List<PromoBancaria>
     suspend fun getStatus(): CatalogStatus?
+    suspend fun getHistorial(productId: String): PriceHistory?
+    suspend fun getPrecios(ids: List<String>): List<SepaProductInfo>?
     suspend fun getMediosPago(): List<com.sharedshoppinglists.app.domain.model.MedioPago>
     suspend fun buscarOpciones(query: String): List<com.sharedshoppinglists.app.domain.model.OpcionProducto>
     suspend fun optimizar(request: com.sharedshoppinglists.app.domain.model.OptimizarRequest): com.sharedshoppinglists.app.domain.model.OptimizationResult?
@@ -74,8 +90,12 @@ class SepaCatalogClientImpl @Inject constructor(
             .addQueryParameter("limit", "50")
             .build().toString()
         val body = get(url) ?: return@withContext emptyList()
+        parseProducts(body)
+    }
+
+    private fun parseProducts(body: String): List<SepaProductInfo> {
         val arr = JSONArray(body)
-        (0 until arr.length()).map { i ->
+        return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             SepaProductInfo(
                 id = o.getString("id"),
@@ -85,9 +105,42 @@ class SepaCatalogClientImpl @Inject constructor(
                 cadena = o.optString("cadena", ""),
                 precio = o.optDouble("precio", 0.0),
                 precioLista = o.optDouble("precioLista", 0.0),
-                imagen = o.optString("imagen", "")
+                imagen = o.optString("imagen", ""),
+                precioAnterior = o.optDouble("precioAnterior", 0.0)
             )
         }
+    }
+
+    override suspend fun getHistorial(productId: String): PriceHistory? = withContext(Dispatchers.IO) {
+        val url = "$baseUrl/catalog/historial".toHttpUrl().newBuilder()
+            .addQueryParameter("id", productId).build().toString()
+        val body = get(url) ?: return@withContext null
+        runCatching {
+            val o = JSONObject(body)
+            val arr = o.optJSONArray("puntos") ?: JSONArray()
+            fun opt(k: String) = if (o.has(k) && !o.isNull(k)) o.getDouble(k) else null
+            PriceHistory(
+                puntos = (0 until arr.length()).map { i ->
+                    val p = arr.getJSONObject(i)
+                    PricePoint(p.getString("fecha"), p.getDouble("precio"))
+                },
+                precioInicial = opt("precioInicial"), precioActual = opt("precioActual"),
+                minimo = opt("minimo"), maximo = opt("maximo")
+            )
+        }.getOrNull()
+    }
+
+    /** Precio actual de varios productos; null si no hubo conexion (distinto de "no existen"). */
+    override suspend fun getPrecios(ids: List<String>): List<SepaProductInfo>? = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyList()
+        val out = mutableListOf<SepaProductInfo>()
+        for (chunk in ids.chunked(100)) {
+            val url = "$baseUrl/catalog/precios".toHttpUrl().newBuilder()
+                .addQueryParameter("ids", chunk.joinToString(",")).build().toString()
+            val body = get(url) ?: return@withContext null
+            out += runCatching { parseProducts(body) }.getOrElse { return@withContext null }
+        }
+        out
     }
 
     override suspend fun getCadenas(): List<String> = withContext(Dispatchers.IO) {
@@ -123,7 +176,8 @@ class SepaCatalogClientImpl @Inject constructor(
     override suspend fun getStatus(): CatalogStatus? = withContext(Dispatchers.IO) {
         val body = get("$baseUrl/catalog/status") ?: return@withContext null
         val o = JSONObject(body)
-        CatalogStatus(o.optString("lastRun", ""), o.optInt("totalProducts", 0), o.optInt("totalCadenas", 0))
+        CatalogStatus(o.optString("lastRun", ""), o.optInt("totalProducts", 0), o.optInt("totalCadenas", 0),
+            if (o.has("edadHoras") && !o.isNull("edadHoras")) o.getDouble("edadHoras") else null)
     }
 
     override suspend fun getMediosPago(): List<com.sharedshoppinglists.app.domain.model.MedioPago> = withContext(Dispatchers.IO) {

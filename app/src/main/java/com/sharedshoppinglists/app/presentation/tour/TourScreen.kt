@@ -103,6 +103,9 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (state.catalogStatus?.edadHoras != null) {
+                item { com.sharedshoppinglists.app.presentation.common.CatalogFreshnessLabel(state.catalogStatus) }
+            }
             item { Controls(state, viewModel) }
             item { PromoChainsSection(state, viewModel, onAddPromo = { showPromos = true }) }
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

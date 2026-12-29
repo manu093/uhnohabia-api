@@ -25,6 +25,7 @@ sealed class Screen(val route: String) {
     }
     data object BarcodeScanner : Screen("barcode_scanner")
     data object PriceCatalog : Screen("price_catalog")
+    data object PriceAlerts : Screen("price_alerts")
     data object MyBankPromos : Screen("my_bank_promos")
     data object PaymentMethods : Screen("payment_methods")
     data object Settings : Screen("settings")

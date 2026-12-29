@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app
+package com.sharedshoppinglists.app
 
 import android.app.Application
 import androidx.work.Constraints
@@ -29,6 +29,7 @@ class ShoppingListApp : Application() {
         )
         // Periodic background sync via WorkManager
         schedulePeriodicSync()
+        com.sharedshoppinglists.app.data.alerts.PriceAlertWorker.schedule(this)
     }
 
     private fun schedulePeriodicSync() {

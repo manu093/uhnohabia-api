@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "1.9.0",
-  "releaseNotes": "App mas rapida y liviana: pesa 12 MB (antes 32), arranca y se desliza mas fluido, y esta actualizada a las ultimas versiones de Android y sus librerias.",
+  "versionCode": 36,
+  "versionName": "1.10.0",
+  "releaseNotes": "Historial de precios: toca un producto en Precios para ver como cambio y seguilo para que te avisemos cuando baje. Tambien ves si un precio subio o bajo en el ultimo mes y hace cuanto se actualizaron los precios.",
   "forceUpdate": false
 }

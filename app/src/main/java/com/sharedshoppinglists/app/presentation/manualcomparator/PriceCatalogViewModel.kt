@@ -2,20 +2,63 @@ package com.sharedshoppinglists.app.presentation.manualcomparator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sharedshoppinglists.app.data.local.dao.PriceWatchDao
+import com.sharedshoppinglists.app.data.local.entity.PriceWatchEntity
 import com.sharedshoppinglists.app.data.remote.CatalogStatus
+import com.sharedshoppinglists.app.data.remote.PriceHistory
 import com.sharedshoppinglists.app.data.remote.SepaCatalogClient
 import com.sharedshoppinglists.app.data.remote.SepaProductInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class PriceCatalogViewModel @Inject constructor(
-    private val catalogClient: SepaCatalogClient
+    private val catalogClient: SepaCatalogClient,
+    private val priceWatchDao: PriceWatchDao
 ) : ViewModel() {
+
+    /** Ids de los productos que el usuario sigue (alertas de precio). */
+    val watchedIds: StateFlow<Set<String>> = priceWatchDao.observeIds().map { it.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    private val _detail = MutableStateFlow<SepaProductInfo?>(null)
+    val detail: StateFlow<SepaProductInfo?> = _detail.asStateFlow()
+
+    private val _history = MutableStateFlow<PriceHistory?>(null)
+    val history: StateFlow<PriceHistory?> = _history.asStateFlow()
+
+    private val _historyLoading = MutableStateFlow(false)
+    val historyLoading: StateFlow<Boolean> = _historyLoading.asStateFlow()
+
+    fun openDetail(product: SepaProductInfo) {
+        _detail.value = product
+        _history.value = null
+        viewModelScope.launch {
+            _historyLoading.value = true
+            val h = try { catalogClient.getHistorial(product.id) } catch (_: Exception) { null }
+            if (_detail.value?.id == product.id) _history.value = h
+            _historyLoading.value = false
+        }
+    }
+
+    fun closeDetail() { _detail.value = null; _history.value = null }
+
+    fun toggleWatch(product: SepaProductInfo) {
+        viewModelScope.launch {
+            if (product.id in watchedIds.value) priceWatchDao.delete(product.id)
+            else priceWatchDao.insert(PriceWatchEntity(
+                productId = product.id, nombre = product.nombre, marca = product.marca, cadena = product.cadena,
+                imagen = product.imagen, lastPrice = product.precio, initialPrice = product.precio,
+                addedAt = System.currentTimeMillis()))
+        }
+    }
 
     private val _products = MutableStateFlow<List<SepaProductInfo>>(emptyList())
     val products: StateFlow<List<SepaProductInfo>> = _products.asStateFlow()

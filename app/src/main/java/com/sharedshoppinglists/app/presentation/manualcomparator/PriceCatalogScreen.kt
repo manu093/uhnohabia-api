@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
@@ -51,7 +52,7 @@ import com.sharedshoppinglists.app.data.remote.SepaProductInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
+fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit, onOpenAlerts: () -> Unit = {}) {
     val products by viewModel.products.collectAsStateWithLifecycle()
     val cadenas by viewModel.cadenas.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
@@ -59,6 +60,10 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
     val filterCadena by viewModel.filterCadena.collectAsStateWithLifecycle()
     val promos by viewModel.promos.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val watchedIds by viewModel.watchedIds.collectAsStateWithLifecycle()
+    val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val historyLoading by viewModel.historyLoading.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val activePromoIds = remember { getActivePromoIds(context) }
     val activePromos = promos.filter { activePromoIds.contains(it.id.toString()) }
@@ -75,7 +80,11 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Catálogo de Precios") })
+        TopAppBar(title = { Text("Catálogo de Precios") }, actions = {
+            IconButton(onClick = onOpenAlerts) {
+                Icon(Icons.Default.NotificationsActive, contentDescription = "Alertas de precio")
+            }
+        })
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(8.dp))
@@ -104,6 +113,7 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             status?.let { s ->
                 Text("${s.totalProducts} productos de ${s.totalCadenas} cadenas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                com.sharedshoppinglists.app.presentation.common.CatalogFreshnessLabel(s)
             }
             Spacer(Modifier.height(8.dp))
 
@@ -116,7 +126,7 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
                     Text("No se encontraron productos.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 products.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Buscá un producto para comparar precios entre\nDIA, Jumbo, Disco y Carrefour.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Buscá un producto para comparar precios entre\nCarrefour, Changomas, Coto, DIA, Disco y Jumbo.\nTocá un producto para ver cómo cambió su precio.", textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 else -> {
                     Text("${products.size} resultados · ordenados por precio", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -124,7 +134,8 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(products, key = { it.id }) { p ->
                             val productPromos = activePromos.filter { it.cadena.equals(p.cadena, ignoreCase = true) }
-                            ProductPriceCard(p, p == products.first(), productPromos)
+                            ProductPriceCard(p, p == products.first(), productPromos, watched = p.id in watchedIds,
+                                onClick = { viewModel.openDetail(p) })
                         }
                         item { Spacer(Modifier.height(16.dp)) }
                     }
@@ -132,14 +143,20 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit) {
             }
         }
     }
+
+    detail?.let { p ->
+        PriceHistorySheet(product = p, history = history, loading = historyLoading, watched = p.id in watchedIds,
+            onToggleWatch = { viewModel.toggleWatch(p) }, onDismiss = { viewModel.closeDetail() })
+    }
 }
 
 
 @Composable
-private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, promos: List<PromoBancaria>) {
+private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, promos: List<PromoBancaria>,
+                             watched: Boolean = false, onClick: () -> Unit = {}) {
     val bg = if (isCheapest) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
     val hasDiscount = product.precioLista > product.precio && product.precioLista > 0
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(if (isCheapest) 4.dp else 1.dp),
+    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(if (isCheapest) 4.dp else 1.dp),
         colors = CardDefaults.cardColors(containerColor = bg)) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -155,6 +172,7 @@ private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, prom
                             Icon(Icons.Default.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                             Text("Más barato", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
+                        if (watched) Icon(Icons.Default.NotificationsActive, contentDescription = "Siguiendo", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -168,6 +186,7 @@ private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, prom
                         val pct = ((1 - product.precio / product.precioLista) * 100).toInt()
                         Text("-$pct%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                     }
+                    PriceChangeBadge(product)
                 }
             }
             // Show applicable bank promos
@@ -188,4 +207,18 @@ private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, prom
             }
         }
     }
+}
+
+
+/** "▼ 12% (antes $X)" si el precio cambio en los ultimos 30 dias. */
+@Composable
+private fun PriceChangeBadge(product: SepaProductInfo) {
+    val before = product.precioAnterior
+    if (before <= 0 || product.precio <= 0) return
+    val pct = (product.precio / before - 1) * 100
+    if (kotlin.math.abs(pct) < 1) return
+    val down = pct < 0
+    val color = if (down) androidx.compose.ui.graphics.Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+    Text("${if (down) "▼" else "▲"} ${kotlin.math.abs(pct).toInt()}% (antes ${money(before)})",
+        style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Medium)
 }

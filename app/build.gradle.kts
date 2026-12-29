@@ -89,6 +89,11 @@ android {
         buildConfig = true
     }
 
+    // Tests de Room con Robolectric: los esquemas exportados sirven para probar migraciones.
+    testOptions { unitTests.isIncludeAndroidResources = true }
+    // (Robolectric lee los assets de la variante debug; el APK de release no los incluye.)
+    sourceSets["debug"].assets.directories.add("$projectDir/schemas")
+
 }
 
 ksp {
@@ -169,6 +174,13 @@ dependencies {
     // Testing - JUnit
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+
+    // Testing - Room/DAOs y migraciones sin emulador (Robolectric corre con JUnit 4 via vintage)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.junit4)
+    testImplementation(libs.androidx.room.testing)
+    testRuntimeOnly(libs.junit.vintage.engine)
 
     // Testing - Coroutines
     testImplementation(libs.kotlinx.coroutines.test)
