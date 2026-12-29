@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-val DAYS = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábados", "Domingo")
+val DAYS = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,7 +104,7 @@ fun ListPrepScreen(viewModel: ListPrepViewModel, listId: String, onBack: () -> U
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             DAYS.forEach { day ->
                                 FilterChip(selected = selectedDay == day, onClick = { viewModel.setDay(day) },
-                                    label = { Text(day.take(2), style = MaterialTheme.typography.labelSmall) })
+                                    label = { Text(day.take(3), style = MaterialTheme.typography.labelSmall) })
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -221,6 +222,12 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
         item {
             Spacer(Modifier.height(8.dp))
             Text("📅 Día seleccionado: $selectedDay", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            if (remember { com.sharedshoppinglists.app.data.local.PaymentMethodsStore.getSelectedIds(ctx).isEmpty() }) {
+                Spacer(Modifier.height(4.dp))
+                Text("No elegiste medios de pago: el cálculo es sin descuentos bancarios. Cargalos en Ajustes → Medios de pago.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+            }
             Spacer(Modifier.height(4.dp))
             if (bestDay != null && bestDay.key != selectedDay && bestDay.value!!.totalFinal < result.totalFinal) {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
@@ -240,7 +247,7 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                         val isSelected = day == selectedDay
                         FilterChip(selected = isSelected, onClick = { onDayChange(day) },
                             label = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(day.take(2), style = MaterialTheme.typography.labelSmall)
+                                Text(day.take(3), style = MaterialTheme.typography.labelSmall)
                                 Text(money(dayResult?.totalFinal ?: 0.0), style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal)
                             }})
@@ -324,7 +331,7 @@ fun OptimizationResultContent(result: com.sharedshoppinglists.app.domain.model.O
                     Column(Modifier.padding(14.dp)) {
                         Text("Productos no disponibles en ${result.cadenaRecomendada}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(4.dp))
-                        Text("Estos productos no se encontraron en la cadena recomendada. Podes cambiar la marca en la pantalla anterior o ir a otra cadena.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("Estos productos no se encontraron en la cadena recomendada. Podés cambiar la marca en la pantalla anterior o ir a otra cadena.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
                         Spacer(Modifier.height(8.dp))
                         result.productosFaltantes.forEach { prod ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {

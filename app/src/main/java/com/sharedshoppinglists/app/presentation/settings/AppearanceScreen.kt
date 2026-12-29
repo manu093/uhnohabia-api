@@ -71,12 +71,12 @@ fun AppearanceScreen(onBack: () -> Unit) {
     ) }
 
     val styleDescriptions = remember { mapOf(
-        "Cl\u00e1sico" to Pair("\uD83D\uDCCB", "Checkbox clasico"),
+        "Cl\u00e1sico" to Pair("\uD83D\uDCCB", "Checkbox clásico"),
         "Grilla" to Pair("\uD83D\uDCF1", "Chips tipo Bring!"),
         "Minimalista" to Pair("\u2712\uFE0F", "Sin bordes"),
-        "Compacto" to Pair("\uD83D\uDCCA", "Maximo visible"),
+        "Compacto" to Pair("\uD83D\uDCCA", "Máximo visible"),
         "Colorido" to Pair("\uD83C\uDF08", "Gradientes"),
-        "Moderno" to Pair("\uD83D\uDDBC\uFE0F", "Imagenes + circular")
+        "Moderno" to Pair("\uD83D\uDDBC\uFE0F", "Imágenes + circular")
     ) }
 
     Scaffold(topBar = {
@@ -123,6 +123,12 @@ fun AppearanceScreen(onBack: () -> Unit) {
             item {
                 Spacer(Modifier.height(8.dp))
                 Text("Modo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 4.dp))
+                if (context.getSharedPreferences("app_theme", Context.MODE_PRIVATE).getBoolean("auto_night", false)) {
+                    Text("El modo oscuro automático está activo (Ajustes): de 19 a 7 h es oscuro y el resto del día claro. " +
+                        "AMOLED y Gris se aplican en el horario oscuro.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp))
+                }
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

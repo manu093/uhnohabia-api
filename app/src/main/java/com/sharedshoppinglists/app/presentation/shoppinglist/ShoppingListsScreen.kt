@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app.presentation.shoppinglist
+package com.sharedshoppinglists.app.presentation.shoppinglist
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -119,6 +119,7 @@ fun ShoppingListsScreen(
     // Al volver a esta pantalla se buscan invitaciones nuevas
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         viewModel.refreshInvitations()
+        viewModel.refreshCatalogStatusIfMissing()
         onPauseOrDispose { }
     }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -171,7 +172,7 @@ fun ShoppingListsScreen(
                             val greeting = remember {
                                 val hour = java.time.LocalTime.now().hour
                                 when {
-                                    hour < 12 -> "Buenos dias \u2600\uFE0F"
+                                    hour < 12 -> "Buenos días \u2600\uFE0F"
                                     hour < 19 -> "Buenas tardes \uD83C\uDF24\uFE0F"
                                     else -> "Buenas noches \uD83C\uDF19"
                                 }
@@ -252,9 +253,9 @@ fun ShoppingListsScreen(
                     Column(Modifier.fillMaxWidth().padding(vertical = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("\uD83D\uDED2", fontSize = 64.sp)
                         Spacer(Modifier.height(16.dp))
-                        Text("No tenes listas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("No tenés listas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text("Toca + para crear tu primera lista", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Tocá + para crear tu primera lista", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -324,9 +325,9 @@ private fun ListCard(list: ShoppingList, onClick: () -> Unit, onDelete: () -> Un
                 Spacer(Modifier.height(2.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (productCount > 0) {
-                        Text("$pendingCount de $productCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (pendingCount == 0) "Completa ✓" else "Faltan $pendingCount de $productCount", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        Text("Vacia", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        Text("Vacía", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                     }
                     if (list.isShared) {
                         Text("\u00B7 Compartida", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -365,7 +366,7 @@ private fun ListCard(list: ShoppingList, onClick: () -> Unit, onDelete: () -> Un
 private fun PendingInvitationsBanner(invitations: List<PendingInvitation>, onAccept: (String) -> Unit, onDecline: (String) -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), shape = RoundedCornerShape(14.dp), color = Color(0xFFE8F5E9)) {
         Column(Modifier.padding(14.dp)) {
-            Text("\uD83D\uDCE9 ${invitations.size} invitacion${if (invitations.size > 1) "es" else ""} pendiente${if (invitations.size > 1) "s" else ""}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF2E7D32))
+            Text("\uD83D\uDCE9 ${invitations.size} ${if (invitations.size > 1) "invitaciones" else "invitación"} pendiente${if (invitations.size > 1) "s" else ""}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF2E7D32))
             Spacer(Modifier.height(10.dp))
             invitations.forEach { inv ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -408,8 +409,8 @@ private fun QuickAccessRow(
 ) {
     val items = listOf(
         QuickAccess("Mis productos", Icons.Filled.Inventory2, onKnownProducts),
-        QuickAccess("Categorias", Icons.Filled.Category, onCategories),
-        QuickAccess("Super", Icons.Filled.Store, onSupermarkets),
+        QuickAccess("Categorías", Icons.Filled.Category, onCategories),
+        QuickAccess("Mis súper", Icons.Filled.Store, onSupermarkets),
         QuickAccess("Promos banco", Icons.Filled.CreditCard, onBankPromos),
         QuickAccess("Tarjetas", Icons.Filled.Loyalty, onDiscountCards),
         QuickAccess("Afinidad", Icons.Filled.CardMembership, onAffinityPrograms),

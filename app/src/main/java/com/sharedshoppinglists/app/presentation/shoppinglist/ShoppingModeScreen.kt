@@ -1,5 +1,7 @@
 package com.sharedshoppinglists.app.presentation.shoppinglist
 
+import com.sharedshoppinglists.app.presentation.common.qty
+
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -43,7 +45,8 @@ fun ShoppingModeScreen(viewModel: ShoppingListViewModel, listId: String, listNam
         TopAppBar(
             title = {
                 Column {
-                    Text(listName, fontWeight = FontWeight.Bold)
+                    val lists by viewModel.shoppingLists.collectAsStateWithLifecycle()
+                    Text(lists.firstOrNull { it.id == listId }?.name?.takeIf { it.isNotBlank() } ?: listName, fontWeight = FontWeight.Bold)
                     Text("Faltan ${pending.size} de ${products.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
@@ -101,7 +104,7 @@ private fun BigCheckItem(product: com.sharedshoppinglists.app.domain.model.Produ
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(product.name, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                Text("${product.quantity.toInt()} ${product.unit}${if (product.preferredBrand.isNotBlank()) " - ${product.preferredBrand}" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${qty(product.quantity)} ${product.unit}${if (product.preferredBrand.isNotBlank()) " - ${product.preferredBrand}" else ""}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                 Text("", fontSize = 20.sp)

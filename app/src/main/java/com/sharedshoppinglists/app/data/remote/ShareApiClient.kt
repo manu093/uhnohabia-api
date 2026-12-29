@@ -75,7 +75,7 @@ class ShareApiClient @Inject constructor(
                 .method(method, reqBody)
                 .build()
             httpClient.newCall(req).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
+                val text = resp.body.string().orEmpty()
                 if (!resp.isSuccessful) {
                     // FastAPI devuelve {"detail": "mensaje"}
                     val detail = runCatching { JSONObject(text).optString("detail") }.getOrNull()

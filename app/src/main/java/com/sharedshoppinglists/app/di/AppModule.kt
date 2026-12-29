@@ -84,8 +84,8 @@ object AppModule {
 
     // Repositories
     @Provides @Singleton
-    fun provideAuthRepository(auth: FirebaseAuth, db: AppDatabase): AuthRepository =
-        FirebaseAuthRepository(auth, db)
+    fun provideAuthRepository(auth: FirebaseAuth, db: AppDatabase, @ApplicationContext context: Context): AuthRepository =
+        FirebaseAuthRepository(auth, db, context)
 
     @Provides @Singleton
     fun provideShoppingListRepository(

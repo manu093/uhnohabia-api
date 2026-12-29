@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app.presentation.manualcomparator
+package com.sharedshoppinglists.app.presentation.manualcomparator
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,7 +78,7 @@ fun PaymentMethodsScreen(viewModel: PaymentMethodsViewModel, onBack: () -> Unit)
             ) {
                 item {
                     Text(
-                        "Selecciona tus bancos, billeteras y clubes para ver descuentos disponibles.",
+                        "Seleccioná tus bancos, billeteras y clubes para ver descuentos disponibles.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

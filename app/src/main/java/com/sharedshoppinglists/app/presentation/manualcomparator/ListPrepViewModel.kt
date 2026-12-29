@@ -154,7 +154,7 @@ class ListPrepViewModel @Inject constructor(
                 }
             }
             // Calcula los 7 dias EN PARALELO (antes eran 7 llamadas pesadas secuenciales con scraping en vivo).
-            val allDays = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábados", "Domingo")
+            val allDays = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
             val dayResults = coroutineScope {
                 allDays.associateWith { day ->
                     async {
@@ -192,7 +192,7 @@ class ListPrepViewModel @Inject constructor(
         return when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
             Calendar.MONDAY -> "Lunes"; Calendar.TUESDAY -> "Martes"
             Calendar.WEDNESDAY -> "Miércoles"; Calendar.THURSDAY -> "Jueves"
-            Calendar.FRIDAY -> "Viernes"; Calendar.SATURDAY -> "Sábados"
+            Calendar.FRIDAY -> "Viernes"; Calendar.SATURDAY -> "Sábado"
             Calendar.SUNDAY -> "Domingo"; else -> ""
         }
     }

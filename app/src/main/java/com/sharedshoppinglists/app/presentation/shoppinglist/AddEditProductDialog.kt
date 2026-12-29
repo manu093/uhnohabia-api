@@ -138,12 +138,19 @@ fun AddEditProductDialog(
         }
     }
 
-    // Auto-select newly created category
-    LaunchedEffect(categories.size) {
-        val last = categories.maxByOrNull { it.sortOrder }
-        if (last != null && selectedCategoryId.isBlank()) {
-            // Don't auto-select on first load
+    // Igual que al importar una lista: al escribir el nombre se sugieren categoria y emoji,
+    // salvo que el usuario ya los haya elegido a mano.
+    var categoryTouched by rememberSaveable { mutableStateOf(isEdit) }
+    var emojiTouched by rememberSaveable { mutableStateOf(isEdit) }
+    LaunchedEffect(name, categories) {
+        if (isEdit || name.isBlank()) return@LaunchedEffect
+        val suggestion = com.sharedshoppinglists.app.domain.classifier.ProductClassifier.classify(name) ?: return@LaunchedEffect
+        if (!categoryTouched) {
+            val norm = com.sharedshoppinglists.app.domain.classifier.ProductClassifier.normalize(suggestion.categoryName)
+            categories.firstOrNull { com.sharedshoppinglists.app.domain.classifier.ProductClassifier.normalize(it.name) == norm }
+                ?.let { selectedCategoryId = it.id }
         }
+        if (!emojiTouched) emoji = suggestion.emoji
     }
 
     AlertDialog(
@@ -173,6 +180,9 @@ fun AddEditProductDialog(
                                             emoji = suggestion.emoji
                                             unit = suggestion.defaultUnit
                                             selectedCategoryId = suggestion.categoryId
+                                            // Producto conocido: manda lo que el usuario uso antes
+                                            if (suggestion.categoryId.isNotBlank()) categoryTouched = true
+                                            if (suggestion.emoji.isNotBlank()) emojiTouched = true
                                             showSuggestions = false
                                         }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -194,7 +204,7 @@ fun AddEditProductDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = emoji, onValueChange = { emoji = it },
+                    value = emoji, onValueChange = { emoji = it; emojiTouched = true },
                     label = { Text("Emoji del producto") },
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
@@ -212,7 +222,7 @@ fun AddEditProductDialog(
                         Text(
                             text = e,
                             modifier = Modifier
-                                .clickable { emoji = e }
+                                .clickable { emoji = e; emojiTouched = true }
                                 .padding(4.dp),
                             style = MaterialTheme.typography.titleMedium
                         )
@@ -260,7 +270,7 @@ fun AddEditProductDialog(
                     categories.forEach { cat ->
                         FilterChip(
                             selected = selectedCategoryId == cat.id,
-                            onClick = { selectedCategoryId = cat.id },
+                            onClick = { selectedCategoryId = cat.id; categoryTouched = true },
                             label = { Text("${cat.emoji} ${cat.name}") }
                         )
                     }

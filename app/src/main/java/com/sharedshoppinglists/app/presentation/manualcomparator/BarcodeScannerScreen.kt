@@ -43,7 +43,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BarcodeScannerScreen(
     viewModel: ManualComparatorViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSearchPrices: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,7 +123,11 @@ fun BarcodeScannerScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Usá el nombre del producto para buscarlo en el Catálogo de Precios.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                scannedProductName?.takeIf { !lookingUp }?.let { name ->
+                    androidx.compose.material3.Button(onClick = { onSearchPrices(name) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Buscar precios de este producto")
+                    }
+                } ?: Text("Si no aparece el nombre, buscalo a mano en Precios.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

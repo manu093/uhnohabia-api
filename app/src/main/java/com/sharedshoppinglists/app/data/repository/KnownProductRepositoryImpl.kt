@@ -68,15 +68,16 @@ class KnownProductRepositoryImpl @Inject constructor(
     override suspend fun saveOrIncrement(product: KnownProduct) {
         val existing = dao.getByName(product.name)
         if (existing != null) {
-            dao.incrementTimesUsed(existing.id)
+            // Un solo update: antes se incrementaba y despues se pisaba con el contador viejo.
             dao.update(existing.copy(
-                emoji = product.emoji,
-                categoryId = product.categoryId,
-                defaultUnit = product.defaultUnit
+                emoji = product.emoji.ifBlank { existing.emoji },
+                categoryId = product.categoryId.ifBlank { existing.categoryId },
+                defaultUnit = product.defaultUnit,
+                timesUsed = existing.timesUsed + 1
             ))
         } else {
             val id = if (product.id.isBlank()) UUID.randomUUID().toString() else product.id
-            dao.insert(product.copy(id = id).toEntity())
+            dao.insert(product.copy(id = id).toEntity().copy(timesUsed = 1))
         }
         // Sync to Firestore for Alexa access
         syncToFirestore(product)

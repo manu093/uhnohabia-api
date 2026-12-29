@@ -173,13 +173,13 @@ private fun KnownProductItem(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (product.defaultUnit.isNotBlank()) {
                         Text(
-                            text = "Unidad: ${product.defaultUnit}",
+                            text = "Se compra por: ${product.defaultUnit.lowercase()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = "Usado ${product.timesUsed}x",
+                        text = if (product.timesUsed == 1) "Usado 1 vez" else "Usado ${product.timesUsed} veces",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

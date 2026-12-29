@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 import androidx.activity.enableEdgeToEdge
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -55,9 +55,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         // Android 13+ requiere permiso en runtime para mostrar notificaciones (FCM)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -80,10 +77,10 @@ class MainActivity : ComponentActivity() {
             if (updateAvailable != null) {
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { updateAvailable = null },
-                    title = { androidx.compose.material3.Text("Actualizacion disponible") },
-                    text = { androidx.compose.material3.Text("Version ${updateAvailable!!.versionName} disponible.\n${updateAvailable!!.releaseNotes}") },
+                    title = { androidx.compose.material3.Text("Actualización disponible") },
+                    text = { androidx.compose.material3.Text("Versión ${updateAvailable!!.versionName} disponible.\n${updateAvailable!!.releaseNotes}") },
                     confirmButton = { androidx.compose.material3.TextButton(onClick = { UpdateChecker.downloadAndInstall(this@MainActivity, updateAvailable!!); updateAvailable = null }) { androidx.compose.material3.Text("Actualizar") } },
-                    dismissButton = { androidx.compose.material3.TextButton(onClick = { updateAvailable = null }) { androidx.compose.material3.Text("Despues") } }
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { updateAvailable = null }) { androidx.compose.material3.Text("Después") } }
                 )
             }
             UhNoHabiaTheme {
@@ -233,8 +230,8 @@ fun UhNoHabiaTheme(content: @Composable () -> Unit) {
         }
     }
     val designStyle = remember { getDesignStyle(context) }
-    // Apply AMOLED or gray overrides
-    val finalColorScheme = when (darkMode) {
+    // AMOLED / gris solo cuando el tema es oscuro (con el modo automatico de dia quedaba fondo negro sobre tema claro)
+    val finalColorScheme = if (!isDark) colorScheme else when (darkMode) {
         "amoled" -> colorScheme.copy(
             background = Color.Black,
             surface = Color.Black,
@@ -247,6 +244,17 @@ fun UhNoHabiaTheme(content: @Composable () -> Unit) {
         )
         else -> colorScheme
     }
+    // Iconos de la barra de estado y navegacion segun el tema de la app (no el del sistema).
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) {
+        androidx.compose.runtime.SideEffect {
+            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
+        }
+    }
     MaterialTheme(
         colorScheme = finalColorScheme,
         typography = designStyle.typography,
@@ -258,7 +266,7 @@ fun UhNoHabiaTheme(content: @Composable () -> Unit) {
 @Composable
 private fun MainContent(pendingProduct: String? = null) {
     val authViewModel: AuthViewModel = hiltViewModel()
-    val currentUser by authViewModel.currentUser.collectAsStateWithLifecycle(initialValue = null)
+    val currentUser by authViewModel.currentUser.collectAsStateWithLifecycle(initialValue = remember { authViewModel.currentUserNow() })
     val navController = rememberNavController()
 
     val startDestination = if (currentUser != null) {

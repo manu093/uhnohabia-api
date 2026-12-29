@@ -86,7 +86,7 @@ object UpdateChecker {
     fun downloadAndInstall(context: Context, update: AppUpdate) {
         val request = DownloadManager.Request(Uri.parse(update.apkUrl))
             .setTitle("Uh No Habia v${update.versionName}")
-            .setDescription("Descargando actualizacion...")
+            .setDescription("Descargando actualización...")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "UhNoHabia-${update.versionName}.apk")
             .setMimeType("application/vnd.android.package-archive")
@@ -105,7 +105,7 @@ object UpdateChecker {
             }
         }
         context.registerReceiver(receiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_NOT_EXPORTED)
-        Toast.makeText(context, "Descargando actualizacion...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "Descargando actualización...", Toast.LENGTH_SHORT).show()
     }
 
     private fun installApk(context: Context, versionName: String) {
@@ -117,7 +117,7 @@ object UpdateChecker {
         // aunque la URL/host de descarga este comprometida.
         if (!isSignedBySameCertAsInstalledApp(context, file)) {
             file.delete()
-            Toast.makeText(context, "Actualizacion rechazada: la firma no coincide.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Actualización rechazada: la firma no coincide.", Toast.LENGTH_LONG).show()
             return
         }
 

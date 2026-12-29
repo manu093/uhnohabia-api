@@ -20,6 +20,17 @@ class AuthViewModel @Inject constructor(
 
     val currentUser = authRepository.getCurrentUser()
 
+    /** Usuario actual sin esperar al listener: evita arrancar en Login y saltar a Listas. */
+    fun currentUserNow() = authRepository.currentUserNow()
+
+    /** Cierra la sesion de verdad (Firebase + datos locales + cuenta de Google elegida). */
+    fun logout(onDone: () -> Unit) {
+        viewModelScope.launch {
+            runCatching { authRepository.logout() }
+            onDone()
+        }
+    }
+
     fun login(email: String, password: String) {
         _authState.value = AuthState.Loading
         viewModelScope.launch {

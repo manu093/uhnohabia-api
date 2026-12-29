@@ -46,7 +46,8 @@ import com.sharedshoppinglists.app.domain.model.ComparisonResult
 fun ManualComparatorScreen(
     viewModel: ManualComparatorViewModel,
     listId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenSupermarkets: () -> Unit = {}
 ) {
     val results by viewModel.comparisonResults.collectAsStateWithLifecycle()
     val isCalculating by viewModel.isCalculating.collectAsStateWithLifecycle()
@@ -91,11 +92,17 @@ fun ManualComparatorScreen(
             }
             results.isEmpty() -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Text(
-                        "No hay datos suficientes para comparar.\nCargá precios en tus supermercados primero.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "No hay datos suficientes para comparar.\nCargá precios en tus supermercados primero.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        androidx.compose.material3.Button(onClick = onOpenSupermarkets, modifier = Modifier.padding(top = 16.dp)) {
+                            Text("Ir a Mis supermercados")
+                        }
+                    }
                 }
             }
             else -> {

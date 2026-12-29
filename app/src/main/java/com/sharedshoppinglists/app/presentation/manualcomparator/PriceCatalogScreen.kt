@@ -50,6 +50,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sharedshoppinglists.app.data.remote.PromoBancaria
 import com.sharedshoppinglists.app.data.remote.SepaProductInfo
 
+/** Texto a buscar al abrir Precios desde otra pantalla. */
+object CatalogQueryHandoff {
+    val query = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit, onOpenAlerts: () -> Unit = {}) {
@@ -72,6 +77,11 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit, onO
     var marcaFilter by rememberSaveable { mutableStateOf("") }
     var cadenaExpanded by rememberSaveable { mutableStateOf(false) }
     var cadenaDisplay by rememberSaveable { mutableStateOf("Todos") }
+
+    // Busqueda pedida desde otra pantalla (p. ej. el escaner de codigos)
+    LaunchedEffect(Unit) {
+        CatalogQueryHandoff.query.value?.let { query = it; CatalogQueryHandoff.query.value = null }
+    }
 
     // Auto-search with debounce
     LaunchedEffect(query, marcaFilter, filterCadena) {

@@ -1,12 +1,15 @@
 package com.sharedshoppinglists.app.presentation.navigation
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -44,6 +47,13 @@ import com.sharedshoppinglists.app.presentation.shoppinglist.ShoppingListsScreen
 
 @Composable
 fun AppNavigation(navController: NavHostController, startDestination: String, pendingProduct: String? = null, modifier: Modifier = Modifier) {
+    val authViewModel: AuthViewModel = hiltViewModel()
+    var voiceProductHandled by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val logout: () -> Unit = {
+        authViewModel.logout {
+            navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
+        }
+    }
     NavHost(
         modifier = modifier,
         navController = navController,
@@ -70,21 +80,16 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
         // Main
         composable(Screen.ShoppingLists.route) {
             val vm: com.sharedshoppinglists.app.presentation.shoppinglist.ShoppingListViewModel = hiltViewModel()
-            // Handle voice command: auto-add product to first list
-            if (pendingProduct != null) {
+            // Comando de voz ("agrega X a mi lista"): se agrega UNA vez a la lista mas reciente,
+            // con la misma logica que importar (cantidad, categoria, emoji y suma si ya estaba).
+            if (pendingProduct != null && !voiceProductHandled) {
                 androidx.compose.runtime.LaunchedEffect(pendingProduct) {
-                    // Wait for lists to load, then add product to first list
-                    vm.shoppingLists.collect { lists ->
-                        if (lists.isNotEmpty()) {
-                            val firstList = lists.first()
-                            vm.selectList(firstList.id)
-                            vm.addProduct(name = pendingProduct, quantity = 1.0, unit = "Unidad",
-                                categoryId = "", categoryName = "Otros", categoryEmoji = "📦", emoji = "")
-                            // Navigate to the list
-                            navController.navigate(Screen.ListDetail.createRoute(firstList.id, firstList.name, firstList.isShared))
-                            return@collect
-                        }
-                    }
+                    val lists = vm.shoppingLists.first { it.isNotEmpty() }
+                    voiceProductHandled = true
+                    val target = lists.first()
+                    vm.selectList(target.id)
+                    vm.importProducts(listOf(pendingProduct))
+                    navController.navigate(Screen.ListDetail.createRoute(target.id, target.name, target.isShared))
                 }
             }
             ShoppingListsScreen(viewModel = vm,
@@ -99,7 +104,7 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                 onAffinityProgramsClick = { navController.navigate(Screen.AffinityPrograms.route) },
                 onBarcodeScannerClick = { navController.navigate(Screen.BarcodeScanner.route) },
                 onMyBankPromosClick = { navController.navigate(Screen.MyBankPromos.route) },
-                onLogout = { navController.navigate(Screen.Login.route) { popUpTo(Screen.ShoppingLists.route) { inclusive = true } } })
+                onLogout = { logout() })
         }
 
         composable(route = Screen.ListDetail.route, arguments = listOf(
@@ -168,11 +173,16 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
         )) { entry ->
             val vm: ManualComparatorViewModel = hiltViewModel()
             ManualComparatorScreen(viewModel = vm, listId = entry.arguments?.getString("listId") ?: "",
-                onBack = { navController.popBackStack() })
+                onBack = { navController.popBackStack() },
+                onOpenSupermarkets = { navController.navigate(Screen.MySupermarkets.route) })
         }
         composable(Screen.BarcodeScanner.route) {
             val vm: ManualComparatorViewModel = hiltViewModel()
-            BarcodeScannerScreen(viewModel = vm, onBack = { navController.popBackStack() })
+            BarcodeScannerScreen(viewModel = vm, onBack = { navController.popBackStack() },
+                onSearchPrices = { name ->
+                    com.sharedshoppinglists.app.presentation.manualcomparator.CatalogQueryHandoff.query.value = name
+                    navController.navigate(Screen.PriceCatalog.route) { launchSingleTop = true }
+                })
         }
         composable(Screen.PriceCatalog.route) {
             val vm: PriceCatalogViewModel = hiltViewModel()
@@ -206,7 +216,9 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                 onThemeClick = { navController.navigate(Screen.Appearance.route) },
                 onPaymentMethodsClick = { navController.navigate(Screen.PaymentMethods.route) },
                 onExportClick = { navController.navigate(Screen.Export.route) },
-                onChainSelectionClick = { navController.navigate(Screen.ChainSelection.route) }
+                onChainSelectionClick = { navController.navigate(Screen.ChainSelection.route) },
+                onPriceAlertsClick = { navController.navigate(Screen.PriceAlerts.route) },
+                onLogout = { logout() }
             )
         }
         composable(Screen.ChainSelection.route) {

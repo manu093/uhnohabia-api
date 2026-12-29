@@ -18,7 +18,8 @@ import javax.inject.Inject
 
 class FirebaseAuthRepository @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
-    private val appDatabase: AppDatabase
+    private val appDatabase: AppDatabase,
+    private val context: android.content.Context
 ) : AuthRepository {
 
     override suspend fun registerWithEmail(email: String, password: String): Result<User> {
@@ -32,11 +33,14 @@ class FirebaseAuthRepository @Inject constructor(
                 "ERROR_WEAK_PASSWORD" -> "La contraseña debe tener al menos 6 caracteres."
                 "ERROR_INVALID_EMAIL" -> "El correo electrónico no es válido."
                 "ERROR_EMAIL_ALREADY_IN_USE" -> "Ya existe una cuenta con este correo."
-                else -> e.localizedMessage ?: GENERIC_AUTH_ERROR
+                "ERROR_INVALID_CREDENTIAL" -> "El correo o la contraseña no son correctos."
+                else -> GENERIC_AUTH_ERROR
             }
             Result.failure(Exception(msg))
+        } catch (e: com.google.firebase.FirebaseNetworkException) {
+            Result.failure(Exception(NETWORK_ERROR))
         } catch (e: Exception) {
-            Result.failure(Exception(e.localizedMessage ?: GENERIC_AUTH_ERROR))
+            Result.failure(Exception(GENERIC_AUTH_ERROR))
         }
     }
 
@@ -53,11 +57,14 @@ class FirebaseAuthRepository @Inject constructor(
                 "ERROR_INVALID_EMAIL" -> "El correo electrónico no es válido."
                 "ERROR_USER_DISABLED" -> "Esta cuenta fue deshabilitada."
                 "ERROR_TOO_MANY_REQUESTS" -> "Demasiados intentos. Intentá más tarde."
-                else -> e.localizedMessage ?: GENERIC_AUTH_ERROR
+                "ERROR_INVALID_CREDENTIAL" -> "El correo o la contraseña no son correctos."
+                else -> GENERIC_AUTH_ERROR
             }
             Result.failure(Exception(msg))
+        } catch (e: com.google.firebase.FirebaseNetworkException) {
+            Result.failure(Exception(NETWORK_ERROR))
         } catch (e: Exception) {
-            Result.failure(Exception(e.localizedMessage ?: GENERIC_AUTH_ERROR))
+            Result.failure(Exception(GENERIC_AUTH_ERROR))
         }
     }
 
@@ -77,12 +84,19 @@ class FirebaseAuthRepository @Inject constructor(
 
     override suspend fun logout() {
         firebaseAuth.signOut()
+        // Olvida la cuenta de Google elegida: el proximo "Continuar con Google" vuelve a preguntar.
+        runCatching {
+            androidx.credentials.CredentialManager.create(context)
+                .clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
+        }
         withContext(Dispatchers.IO) { appDatabase.clearAllTables() }
     }
 
     override suspend fun sendPasswordResetEmail(email: String) {
         firebaseAuth.sendPasswordResetEmail(email).await()
     }
+
+    override fun currentUserNow(): User? = firebaseAuth.currentUser?.toDomainUser()
 
     override fun getCurrentUser(): Flow<User?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -108,6 +122,7 @@ class FirebaseAuthRepository @Inject constructor(
     }
 
     companion object {
-        internal const val GENERIC_AUTH_ERROR = "Las credenciales proporcionadas no son válidas. Por favor, intente nuevamente."
+        internal const val NETWORK_ERROR = "No hay conexión a internet. Revisala e intentá de nuevo."
+        internal const val GENERIC_AUTH_ERROR = "No se pudo completar. Revisá los datos y probá de nuevo."
     }
 }

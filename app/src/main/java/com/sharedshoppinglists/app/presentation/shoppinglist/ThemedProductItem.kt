@@ -1,5 +1,7 @@
 package com.sharedshoppinglists.app.presentation.shoppinglist
 
+import com.sharedshoppinglists.app.presentation.common.qty
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -84,7 +86,7 @@ private fun ClassicProductItem(product: Product, onToggle: () -> Unit, onEdit: (
                 Text("$emoji ${product.name}", style = MaterialTheme.typography.bodyLarge.copy(
                     textDecoration = if (product.isPurchased) TextDecoration.LineThrough else TextDecoration.None),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
-                Text("${product.quantity} ${product.unit}${if (product.preferredBrand.isNotBlank()) " · ${product.preferredBrand}" else ""}",
+                Text("${qty(product.quantity)} ${product.unit}${if (product.preferredBrand.isNotBlank()) " · ${product.preferredBrand}" else ""}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim))
             }
             IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar", tint = MaterialTheme.colorScheme.primary) }
@@ -112,7 +114,7 @@ fun GridProductItem(product: Product, onToggle: () -> Unit, onEdit: () -> Unit, 
             Text(product.name, style = MaterialTheme.typography.labelMedium, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium,
                 textDecoration = if (product.isPurchased) TextDecoration.LineThrough else TextDecoration.None)
-            Text("${product.quantity.toInt()} ${product.unit}", style = MaterialTheme.typography.labelSmall,
+            Text("${qty(product.quantity)} ${product.unit}", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (product.isPurchased) {
                 Icon(Icons.Default.Check, "Comprado", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -140,7 +142,7 @@ private fun MinimalProductItem(product: Product, onToggle: () -> Unit, onEdit: (
                 Text(product.preferredBrand, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim))
             }
         }
-        Text("${product.quantity.toInt()} ${product.unit}", style = MaterialTheme.typography.labelMedium,
+        Text("${qty(product.quantity)} ${product.unit}", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim))
         if (product.isPurchased) {
             Spacer(Modifier.width(8.dp))
@@ -175,7 +177,7 @@ private fun ColorfulProductItem(product: Product, onToggle: () -> Unit, onEdit: 
                         textDecoration = if (product.isPurchased) TextDecoration.LineThrough else TextDecoration.None),
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${product.quantity.toInt()} ${product.unit}", style = MaterialTheme.typography.labelSmall)
+                        Text("${qty(product.quantity)} ${product.unit}", style = MaterialTheme.typography.labelSmall)
                         if (product.preferredBrand.isNotBlank()) {
                             Text("· ${product.preferredBrand}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                         }
@@ -212,7 +214,7 @@ private fun CompactProductItem(product: Product, onToggle: () -> Unit, onEdit: (
             textDecoration = if (product.isPurchased) TextDecoration.LineThrough else TextDecoration.None),
             modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = dim))
-        Text("${product.quantity.toInt()}${product.unit.take(2)}", style = MaterialTheme.typography.labelSmall,
+        Text("${qty(product.quantity)}${product.unit.take(2)}", style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim))
         if (product.preferredBrand.isNotBlank()) {
             Spacer(Modifier.width(2.dp))
@@ -283,7 +285,7 @@ private fun ModernProductItem(product: Product, onToggle: () -> Unit, onEdit: ()
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         ) {
             Text(
-                "${product.quantity.toInt()} ${product.unit.take(3).lowercase()}",
+                "${qty(product.quantity)} ${product.unit.take(3).lowercase()}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = dim),
                 fontWeight = FontWeight.Medium,

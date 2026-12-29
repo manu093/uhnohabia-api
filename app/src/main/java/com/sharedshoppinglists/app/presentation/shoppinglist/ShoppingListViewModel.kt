@@ -113,8 +113,13 @@ class ShoppingListViewModel @Inject constructor(
 
     private fun loadCatalogStatus() {
         viewModelScope.launch {
-            _catalogStatus.value = sepaCatalogClient.getStatus()
+            sepaCatalogClient.getStatus()?.let { _catalogStatus.value = it }
         }
+    }
+
+    /** Al volver a la pantalla: reintenta si al abrir la app no habia conexion. */
+    fun refreshCatalogStatusIfMissing() {
+        if (_catalogStatus.value == null) loadCatalogStatus()
     }
 
     fun selectList(listId: String) {
@@ -179,7 +184,7 @@ class ShoppingListViewModel @Inject constructor(
         )
         // Check for duplicate (same name, different brand or no brand)
         val existing = products.value.find {
-            it.name.equals(name, ignoreCase = true) && !it.isPurchased
+            ProductClassifier.normalize(it.name) == ProductClassifier.normalize(name) && !it.isPurchased
         }
         if (existing != null) {
             _pendingNewProduct = newProduct
@@ -364,8 +369,21 @@ class ShoppingListViewModel @Inject constructor(
                 ProductClassifier.normalize(it.name) == ProductClassifier.normalize(name)
             }
             val fallback = categoryNamed(ProductClassifier.OTROS)
+            // Lo que ya esta pendiente en la lista (y lo que se va agregando en esta importacion):
+            // un producto repetido suma cantidad en vez de duplicarse.
+            val current = try { shoppingListRepository.getProducts(listId).first() } catch (_: Exception) { products.value }
+            val pendingByName = current.filter { !it.isPurchased }
+                .associateBy { ProductClassifier.normalize(it.name) }.toMutableMap()
 
             lines.mapNotNull { ProductClassifier.parseLine(it) }.forEach { item ->
+                val dup = pendingByName[ProductClassifier.normalize(item.name)]
+                if (dup != null && dup.unit.equals(item.unit, ignoreCase = true)) {
+                    val merged = dup.copy(quantity = dup.quantity + item.quantity, lastModifiedBy = userId, lastModifiedAt = Instant.now())
+                    shoppingListRepository.updateProduct(listId, merged)
+                        .onSuccess { pendingByName[ProductClassifier.normalize(item.name)] = it }
+                        .onFailure { _error.value = it.message ?: "No se pudo importar ${item.name}." }
+                    return@forEach
+                }
                 val known = try {
                     knownProductRepository.searchByName(item.name).firstOrNull {
                         ProductClassifier.normalize(it.name) == ProductClassifier.normalize(item.name)
@@ -384,7 +402,12 @@ class ShoppingListViewModel @Inject constructor(
                     categoryEmoji = category?.emoji ?: "\uD83D\uDCE6",
                     emoji = emoji,
                     isPurchased = false, lastModifiedBy = userId, lastModifiedAt = Instant.now()
-                )).onFailure { _error.value = it.message ?: "No se pudo importar ${item.name}." }
+                )).onSuccess {
+                    pendingByName[ProductClassifier.normalize(item.name)] = it
+                    knownProductRepository.saveOrIncrement(KnownProduct(
+                        id = "", name = it.name, emoji = it.emoji, categoryId = it.categoryId, defaultUnit = it.unit))
+                }
+                  .onFailure { _error.value = it.message ?: "No se pudo importar ${item.name}." }
             }
         }
     }

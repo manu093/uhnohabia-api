@@ -1,5 +1,7 @@
 package com.sharedshoppinglists.app.presentation.tour
 
+import com.sharedshoppinglists.app.presentation.common.qty
+
 import com.sharedshoppinglists.app.presentation.common.money
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -70,7 +72,7 @@ import com.sharedshoppinglists.app.domain.model.TourProducto
 import com.sharedshoppinglists.app.domain.model.TourSuper
 
 
-private fun qtyText(q: Double): String = if (q % 1.0 == 0.0) q.toInt().toString() else q.toString()
+private fun qtyText(q: Double): String = qty(q)
 
 private val DAY_LABELS = mapOf(
     "Lunes" to "Lun", "Martes" to "Mar", "Miércoles" to "Mié", "Jueves" to "Jue",

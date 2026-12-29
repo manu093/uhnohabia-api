@@ -1,4 +1,6 @@
-﻿package com.sharedshoppinglists.app.presentation.shoppinglist
+package com.sharedshoppinglists.app.presentation.shoppinglist
+
+import com.sharedshoppinglists.app.presentation.common.qty
 
 import android.os.Build
 import android.os.VibrationEffect
@@ -91,10 +93,16 @@ fun ShoppingListDetailScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     val refreshScope = rememberCoroutineScope()
     val context = LocalContext.current
+    // Nombre y estado compartido reales de la lista (al abrirla desde Buscar llegan vacios, y
+    // asi tambien se ve al instante si alguien la renombra).
+    val allLists by viewModel.shoppingLists.collectAsStateWithLifecycle()
+    val currentList = allLists.firstOrNull { it.id == listId }
+    val title = currentList?.name?.takeIf { it.isNotBlank() } ?: listName
+    val shared = currentList?.isShared ?: isShared
 
-    LaunchedEffect(listId) {
+    LaunchedEffect(listId, shared) {
         viewModel.selectList(listId)
-        if (isShared) sharedListViewModel.observeList(listId)
+        if (shared) sharedListViewModel.observeList(listId)
     }
 
     // Preload product images when products change
@@ -120,7 +128,7 @@ fun ShoppingListDetailScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                     title = {
                         Column {
-                            Text(listName, fontWeight = FontWeight.Bold)
+                            Text(title, fontWeight = FontWeight.Bold)
                             if (products.isNotEmpty()) {
                                 Text("${done.size} de ${products.size} comprados", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -217,9 +225,9 @@ fun ShoppingListDetailScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
                         Text("\uD83D\uDED2", fontSize = 56.sp)
                         Spacer(Modifier.height(12.dp))
-                        Text("Lista vacia", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Lista vacía", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))
-                        Text("Toca + para agregar un producto", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Text("Tocá + para agregar un producto", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                         Spacer(Modifier.height(24.dp))
                         // Frequent products suggestions
                         val frequent by viewModel.getFrequentProducts().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -370,7 +378,7 @@ fun ShoppingListDetailScreen(
     duplicateProduct?.let { existing ->
         AlertDialog(onDismissRequest = { viewModel.dismissDuplicate() },
             title = { Text("Producto duplicado") },
-            text = { Text("Ya tenes \"${existing.name}\" (${existing.quantity} ${existing.unit}) en la lista. Queres sumar la cantidad?") },
+            text = { Text("Ya tenés \"${existing.name}\" (${qty(existing.quantity)} ${existing.unit}) en la lista. ¿Querés sumar la cantidad?") },
             confirmButton = { TextButton(onClick = { viewModel.confirmAddDuplicate(merge = true) }) { Text("Sumar cantidad") } },
             dismissButton = { TextButton(onClick = { viewModel.confirmAddDuplicate(merge = false) }) { Text("Agregar aparte") } })
     }

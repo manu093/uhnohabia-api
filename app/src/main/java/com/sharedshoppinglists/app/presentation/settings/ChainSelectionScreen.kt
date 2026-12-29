@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app.presentation.settings
+package com.sharedshoppinglists.app.presentation.settings
 
 import android.content.Context
 import androidx.compose.foundation.layout.*
@@ -62,7 +62,7 @@ fun ChainSelectionScreen(onBack: () -> Unit) {
             ) {
                 item {
                     Text(
-                        "Selecciona donde compras habitualmente para optimizar precios.",
+                        "Seleccioná dónde comprás habitualmente para optimizar precios.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)

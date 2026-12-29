@@ -67,6 +67,9 @@ interface SepaCatalogClient {
     suspend fun optimizar(request: com.sharedshoppinglists.app.domain.model.OptimizarRequest): com.sharedshoppinglists.app.domain.model.OptimizationResult?
 }
 
+/** optString devuelve el texto "null" cuando el JSON trae null: aca queda vacio. */
+internal fun JSONObject.str(key: String): String = if (isNull(key)) "" else optString(key, "")
+
 @Singleton
 class SepaCatalogClientImpl @Inject constructor(
     private val httpClient: OkHttpClient
@@ -77,7 +80,7 @@ class SepaCatalogClientImpl @Inject constructor(
     private fun get(url: String): String? = try {
         val req = Request.Builder().url(url).header("User-Agent", "UhNoHabia-Android/1.0").build()
         val resp = httpClient.newCall(req).execute()
-        if (resp.isSuccessful) resp.body?.string() else null
+        if (resp.isSuccessful) resp.body.string() else null
     } catch (_: Exception) { null }
 
     override suspend fun searchProducts(query: String, marca: String?, cadena: String?): List<SepaProductInfo> = withContext(Dispatchers.IO) {
@@ -100,12 +103,12 @@ class SepaCatalogClientImpl @Inject constructor(
             SepaProductInfo(
                 id = o.getString("id"),
                 nombre = o.getString("nombre"),
-                marca = o.optString("marca", ""),
-                presentacion = o.optString("presentacion", ""),
-                cadena = o.optString("cadena", ""),
+                marca = o.str("marca"),
+                presentacion = o.str("presentacion"),
+                cadena = o.str("cadena"),
                 precio = o.optDouble("precio", 0.0),
                 precioLista = o.optDouble("precioLista", 0.0),
-                imagen = o.optString("imagen", ""),
+                imagen = o.str("imagen"),
                 precioAnterior = o.optDouble("precioAnterior", 0.0)
             )
         }
@@ -163,12 +166,12 @@ class SepaCatalogClientImpl @Inject constructor(
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             PromoBancaria(
-                id = o.optInt("id", 0), cadena = o.optString("cadena", ""),
-                banco = o.optString("banco", ""), tarjeta = o.optString("tarjeta", ""),
+                id = o.optInt("id", 0), cadena = o.str("cadena"),
+                banco = o.str("banco"), tarjeta = o.str("tarjeta"),
                 descuentoPct = o.optDouble("descuentoPct", 0.0),
-                diaSemana = o.optString("diaSemana", ""),
+                diaSemana = o.str("diaSemana"),
                 topeReintegro = o.optDouble("topeReintegro", 0.0),
-                condiciones = o.optString("condiciones", "")
+                condiciones = o.str("condiciones")
             )
         }
     }
@@ -176,7 +179,7 @@ class SepaCatalogClientImpl @Inject constructor(
     override suspend fun getStatus(): CatalogStatus? = withContext(Dispatchers.IO) {
         val body = get("$baseUrl/catalog/status") ?: return@withContext null
         val o = JSONObject(body)
-        CatalogStatus(o.optString("lastRun", ""), o.optInt("totalProducts", 0), o.optInt("totalCadenas", 0),
+        CatalogStatus(o.str("lastRun"), o.optInt("totalProducts", 0), o.optInt("totalCadenas", 0),
             if (o.has("edadHoras") && !o.isNull("edadHoras")) o.getDouble("edadHoras") else null)
     }
 
@@ -202,8 +205,8 @@ class SepaCatalogClientImpl @Inject constructor(
             val o = arr.getJSONObject(i)
             val precios = o.getJSONArray("preciosPorCadena")
             com.sharedshoppinglists.app.domain.model.OpcionProducto(
-                nombre = o.getString("nombre"), marca = o.optString("marca", ""),
-                presentacion = o.optString("presentacion", ""),
+                nombre = o.getString("nombre"), marca = o.str("marca"),
+                presentacion = o.str("presentacion"),
                 preciosPorCadena = (0 until precios.length()).map { j ->
                     val p = precios.getJSONObject(j)
                     com.sharedshoppinglists.app.domain.model.PrecioCadena(p.getString("cadena"), p.getString("productoId"), p.getDouble("precio"))
@@ -235,7 +238,7 @@ class SepaCatalogClientImpl @Inject constructor(
                 .header("User-Agent", "UhNoHabia-Android/1.0").header("Content-Type", "application/json").build()
             val resp = httpClient.newCall(req).execute()
             if (!resp.isSuccessful) return@withContext null
-            val body = resp.body?.string() ?: return@withContext null
+            val body = resp.body.string() ?: return@withContext null
             val o = JSONObject(body)
             val pagos = o.optJSONArray("distribucionPagos") ?: org.json.JSONArray()
             val ranking = o.optJSONArray("rankingCadenas") ?: org.json.JSONArray()
@@ -258,8 +261,8 @@ class SepaCatalogClientImpl @Inject constructor(
                 productosSeleccionados = (0 until seleccionados.length()).map { i ->
                     val s = seleccionados.getJSONObject(i)
                     com.sharedshoppinglists.app.domain.model.ProductoSeleccionado(
-                        s.getString("nombre"), s.optString("marca", ""),
-                        s.getDouble("precio"), s.optInt("cantidad", 1), s.optString("busqueda", ""))
+                        s.getString("nombre"), s.str("marca"),
+                        s.getDouble("precio"), s.optInt("cantidad", 1), s.str("busqueda"))
                 },
                 rankingCadenas = (0 until ranking.length()).map { i ->
                     val r = ranking.getJSONObject(i)
@@ -284,7 +287,7 @@ class SepaCatalogClientImpl @Inject constructor(
                             val s2 = rSel.getJSONObject(j)
                             com.sharedshoppinglists.app.domain.model.ProductoSeleccionado(
                                 s2.getString("nombre"), s2.getString("marca"),
-                                s2.getDouble("precio"), s2.optInt("cantidad", 1), s2.optString("busqueda", ""))
+                                s2.getDouble("precio"), s2.optInt("cantidad", 1), s2.str("busqueda"))
                         }
                     )
                 }

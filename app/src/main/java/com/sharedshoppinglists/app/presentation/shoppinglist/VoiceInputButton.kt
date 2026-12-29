@@ -36,7 +36,7 @@ fun VoiceInputButton(onResult: (String) -> Unit) {
         if (granted) {
             speechLauncher.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("es", "AR").toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Decime el producto")
             })
         }
@@ -45,7 +45,7 @@ fun VoiceInputButton(onResult: (String) -> Unit) {
         onClick = {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("es", "AR").toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Decime el producto")
             }
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

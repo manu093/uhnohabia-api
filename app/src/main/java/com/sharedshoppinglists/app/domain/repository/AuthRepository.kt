@@ -10,4 +10,6 @@ interface AuthRepository {
     suspend fun logout()
     suspend fun sendPasswordResetEmail(email: String)
     fun getCurrentUser(): Flow<User?>
+    /** Usuario con sesion ahora mismo (sin esperar al listener). */
+    fun currentUserNow(): User?
 }

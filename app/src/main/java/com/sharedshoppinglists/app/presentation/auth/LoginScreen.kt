@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app.presentation.auth
+package com.sharedshoppinglists.app.presentation.auth
 
 import android.app.Activity
 import androidx.compose.foundation.background
@@ -182,7 +182,7 @@ fun LoginScreen(
 
             // Register link
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("No tenes cuenta?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("¿No tenés cuenta?", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onNavigateToRegister) {
                     Text("Registrate", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }

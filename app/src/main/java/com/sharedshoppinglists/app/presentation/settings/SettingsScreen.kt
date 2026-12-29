@@ -1,4 +1,4 @@
-﻿package com.sharedshoppinglists.app.presentation.settings
+package com.sharedshoppinglists.app.presentation.settings
 
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -52,8 +52,11 @@ fun SettingsScreen(
     onThemeClick: () -> Unit,
     onPaymentMethodsClick: () -> Unit,
     onChainSelectionClick: () -> Unit = {},
-    onExportClick: () -> Unit = {}
+    onExportClick: () -> Unit = {},
+    onPriceAlertsClick: () -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
+    var confirmLogout by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("app_theme", Context.MODE_PRIVATE) }
     var autoNightMode by remember { mutableStateOf(prefs.getBoolean("auto_night", false)) }
@@ -61,7 +64,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Configuracion", fontWeight = FontWeight.Bold) },
+                title = { Text("Ajustes", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         }
@@ -70,7 +73,7 @@ fun SettingsScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
         ) {
             // === PERSONALIZACION ===
-            SectionHeader("Personalizacion")
+            SectionHeader("Personalización")
 
             SettingsItem(
                 icon = "\uD83C\uDFA8",
@@ -83,8 +86,8 @@ fun SettingsScreen(
             SettingsToggleItem(
                 icon = "\uD83C\uDF19",
                 iconBg = Color(0xFF1A237E),
-                title = "Modo oscuro automatico",
-                subtitle = if (autoNightMode) "Activo por horario" else "Sigue al sistema",
+                title = "Modo oscuro automático",
+                subtitle = if (autoNightMode) "Oscuro de 19 a 7 h (ignora el modo de Apariencia)" else "Usa el modo elegido en Apariencia",
                 checked = autoNightMode,
                 onCheckedChange = {
                     autoNightMode = it
@@ -101,7 +104,7 @@ fun SettingsScreen(
             SettingsItem(
                 icon = "\uD83C\uDFEA",
                 iconBg = Color(0xFF2E7D32),
-                title = "Mis Cadenas",
+                title = "Mis cadenas",
                 subtitle = "Supermercados para comparar precios",
                 onClick = onChainSelectionClick
             )
@@ -109,9 +112,17 @@ fun SettingsScreen(
             SettingsItem(
                 icon = "\uD83D\uDCB3",
                 iconBg = Color(0xFFE65100),
-                title = "Medios de Pago",
+                title = "Medios de pago",
                 subtitle = "Bancos, billeteras y descuentos",
                 onClick = onPaymentMethodsClick
+            )
+
+            SettingsItem(
+                icon = "\uD83D\uDD14",
+                iconBg = Color(0xFFC62828),
+                title = "Alertas de precio",
+                subtitle = "Productos que seguís para saber cuándo bajan",
+                onClick = onPriceAlertsClick
             )
 
             SectionDivider()
@@ -122,10 +133,33 @@ fun SettingsScreen(
             SettingsItem(
                 icon = "\uD83D\uDCE4",
                 iconBg = Color(0xFF0277BD),
-                title = "Exportar Listas",
+                title = "Exportar listas",
                 subtitle = "Compartir como texto o CSV",
                 onClick = onExportClick
             )
+
+            SectionDivider()
+
+            // === CUENTA ===
+            SectionHeader("Cuenta")
+
+            SettingsItem(
+                icon = "\uD83D\uDEAA",
+                iconBg = Color(0xFF616161),
+                title = "Cerrar sesión",
+                subtitle = "Salir de esta cuenta en este teléfono",
+                onClick = { confirmLogout = true }
+            )
+
+            if (confirmLogout) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirmLogout = false },
+                    title = { Text("¿Cerrar sesión?") },
+                    text = { Text("Tus listas quedan guardadas en tu cuenta. Las vas a ver de nuevo al volver a entrar.") },
+                    confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("Cerrar sesión") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmLogout = false }) { Text("Cancelar") } }
+                )
+            }
 
             // App info
             Spacer(Modifier.height(32.dp))
@@ -137,7 +171,7 @@ fun SettingsScreen(
                 val versionName = try {
                     context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
                 } catch (_: Exception) { "?" }
-                Text("Version $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                Text("Versión $versionName", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
             }
             Spacer(Modifier.height(24.dp))
         }

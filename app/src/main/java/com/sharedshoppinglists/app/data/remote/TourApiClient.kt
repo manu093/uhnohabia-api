@@ -34,7 +34,7 @@ class TourApiClient @Inject constructor(httpClient: OkHttpClient) {
         val req = Request.Builder().url("${BuildConfig.API_BASE_URL}/catalog/tour").post(body)
             .header("User-Agent", "UhNoHabia-Android/1.0").build()
         client.newCall(req).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
+            val text = resp.body.string().orEmpty()
             if (!resp.isSuccessful) {
                 val detail = runCatching { JSONObject(text).optString("detail") }.getOrNull()
                 throw IllegalStateException(detail?.takeIf { it.isNotBlank() }

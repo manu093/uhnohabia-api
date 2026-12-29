@@ -1,6 +1,7 @@
 package com.sharedshoppinglists.app.presentation.manualcomparator
 
 import android.content.Context
+import com.sharedshoppinglists.app.presentation.common.money
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -152,11 +153,11 @@ private fun PromoCheckItem(promo: PromoBancaria, isActive: Boolean, onToggle: (B
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
-                    if (promo.diaSemana.isNotBlank()) {
+                    run {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
                             Text(
-                                promo.diaSemana,
+                                promo.diaSemana.ifBlank { "Todos los días" },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -164,7 +165,7 @@ private fun PromoCheckItem(promo: PromoBancaria, isActive: Boolean, onToggle: (B
                     }
                     if (promo.topeReintegro > 0) {
                         Text(
-                            "Tope: $${promo.topeReintegro.toInt()}",
+                            "Tope: ${money(promo.topeReintegro)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
