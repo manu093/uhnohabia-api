@@ -84,3 +84,16 @@ def test_login_page_rejects_foreign_redirect(client):
     assert client.get("/auth/login", params={"redirect_uri": "https://evil.com"}).status_code == 400
     r = client.get("/auth/login", params={"redirect_uri": "https://pitangui.amazon.com/x", "state": '"><script>'})
     assert r.status_code == 200 and "<script>" not in r.text.split("<form")[1]
+
+
+def test_product_row_includes_previous_price_only_when_present():
+    base = ("Jumbo_1", "Yerba", "Playadito", "", "Jumbo", 1500.0, 1600.0, "img")
+    assert "precioAnterior" not in catalog._product_row(base)
+    assert "precioAnterior" not in catalog._product_row(base + (None,))
+    assert catalog._product_row(base + (1700.0,))["precioAnterior"] == 1700.0
+
+
+def test_history_and_prices_without_db(client):
+    assert client.get("/catalog/historial?id=Jumbo_1").json() == {"id": "Jumbo_1", "puntos": []}
+    assert client.get("/catalog/precios?ids=Jumbo_1,DIA_2").json() == []
+    assert client.get("/catalog/historial?id=x").status_code == 422

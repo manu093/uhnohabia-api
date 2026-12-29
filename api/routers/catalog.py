@@ -42,6 +42,19 @@ def _valid_vtex(p: dict, cadena: str) -> tuple[float, str] | None:
     return price, image
 
 
+# Precio que tenia el producto antes de su ultimo cambio (si cambio en los ultimos 30 dias).
+_PREV_PRICE_SQL = ("(SELECT h.precio FROM precio_historial h WHERE h.id = v.id AND h.precio <> v.precio "
+                   "AND h.fecha >= CURRENT_DATE - 30 ORDER BY h.fecha DESC LIMIT 1) AS precio_anterior")
+
+
+def _product_row(r) -> dict:
+    out = {"id": r[0], "nombre": r[1], "marca": r[2], "presentacion": r[3], "cadena": r[4], "precio": r[5],
+           "precioLista": r[6], "imagen": r[7]}
+    if len(r) > 8 and r[8]:
+        out["precioAnterior"] = r[8]
+    return out
+
+
 @router.get("/catalog/productos")
 def catalog_search(q: str = Query(..., min_length=2), marca: str = Query(None), cadena: str = Query(None),
                    limit: int = Query(30, le=100)):
@@ -53,8 +66,8 @@ def catalog_search(q: str = Query(..., min_length=2), marca: str = Query(None), 
         return []
     conditions = ["nombre_lower LIKE %s" for _ in words]
     params: list = [f"%{w}%" for w in words]
-    sql = ("SELECT id,nombre,marca,presentacion,cadena,precio,precio_lista,imagen FROM vtex_productos WHERE "
-           + " AND ".join(conditions))
+    sql = ("SELECT id,nombre,marca,presentacion,cadena,precio,precio_lista,imagen," + _PREV_PRICE_SQL
+           + " FROM vtex_productos v WHERE " + " AND ".join(conditions))
     if marca:
         sql += " AND marca_lower LIKE %s"
         params.append(f"%{marca.lower().strip()}%")
@@ -66,8 +79,7 @@ def catalog_search(q: str = Query(..., min_length=2), marca: str = Query(None), 
     with db.cursor() as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()
-    results = [{"id": r[0], "nombre": r[1], "marca": r[2], "presentacion": r[3], "cadena": r[4], "precio": r[5],
-                "precioLista": r[6], "imagen": r[7]} for r in rows if r[5] >= min_price_for(r[4])]
+    results = [_product_row(r) for r in rows if r[5] >= min_price_for(r[4])]
 
     if len(results) < 5 and not cadena:
         existing = {r["id"] for r in results}
@@ -163,12 +175,55 @@ def catalog_status():
     if not db.enabled():
         return {"lastRun": "", "totalProducts": 0}
     with db.cursor() as cur:
-        cur.execute("SELECT ts,duration,products FROM scraper_runs ORDER BY ts DESC LIMIT 1")
+        cur.execute("SELECT ts, EXTRACT(EPOCH FROM (NOW() - ts)) / 3600 FROM scraper_runs ORDER BY ts DESC LIMIT 1")
         row = cur.fetchone()
         cur.execute("SELECT COUNT(*), COUNT(DISTINCT cadena) FROM vtex_productos")
         tp, nc = cur.fetchone()
-    return {"lastRun": str(row[0]) if row else "", "totalProducts": tp, "totalCadenas": nc,
-            "scraperRunning": scraper.is_running()}
+    out = {"lastRun": str(row[0]) if row else "", "totalProducts": tp, "totalCadenas": nc,
+           "scraperRunning": scraper.is_running()}
+    if row and row[1] is not None:
+        # Calculado en la base para no depender de la zona horaria del telefono.
+        out["edadHoras"] = round(float(row[1]), 1)
+    return out
+
+
+@router.get("/catalog/historial")
+def catalog_historial(id: str = Query(..., min_length=3), dias: int = Query(180, ge=7, le=365)):
+    """Evolucion del precio de un producto: un punto por cada cambio, mas el precio actual."""
+    if not db.enabled():
+        return {"id": id, "puntos": []}
+    with db.cursor() as cur:
+        cur.execute("SELECT fecha, precio FROM precio_historial WHERE id = %s AND fecha >= CURRENT_DATE - %s "
+                    "ORDER BY fecha", (id, dias))
+        puntos = [{"fecha": str(f), "precio": p} for f, p in cur.fetchall()]
+        # Precio vigente antes de la ventana, para que el grafico arranque desde el principio.
+        cur.execute("SELECT precio FROM precio_historial WHERE id = %s AND fecha < CURRENT_DATE - %s "
+                    "ORDER BY fecha DESC LIMIT 1", (id, dias))
+        antes = cur.fetchone()
+        cur.execute("SELECT precio FROM vtex_productos WHERE id = %s", (id,))
+        actual = cur.fetchone()
+    out = {"id": id, "puntos": puntos}
+    if antes:
+        out["precioInicial"] = antes[0]
+    if actual:
+        out["precioActual"] = actual[0]
+    precios = [p["precio"] for p in puntos] + ([antes[0]] if antes else [])
+    if precios:
+        out["minimo"], out["maximo"] = min(precios), max(precios)
+    return out
+
+
+@router.get("/catalog/precios")
+def catalog_precios(ids: str = Query(..., min_length=3)):
+    """Precio actual de varios productos por id (para las alertas de precio de la app)."""
+    id_list = [i.strip() for i in ids.split(",") if i.strip()][:100]
+    if not db.enabled() or not id_list:
+        return []
+    with db.cursor() as cur:
+        cur.execute("SELECT id,nombre,marca,presentacion,cadena,precio,precio_lista,imagen," + _PREV_PRICE_SQL
+                    + " FROM vtex_productos v WHERE id = ANY(%s)", (id_list,))
+        rows = cur.fetchall()
+    return [_product_row(r) for r in rows]
 
 
 @router.post("/catalog/scrape")

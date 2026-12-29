@@ -152,7 +152,30 @@ def save_products(products):
         precio_lista=EXCLUDED.precio_lista, imagen=EXCLUDED.imagen,
         nombre_lower=EXCLUDED.nombre_lower, marca_lower=EXCLUDED.marca_lower, updated_at=NOW()
     """, deduped)
+    record_price_history(cr, [row[0] for row in deduped])
     cn.commit(); cr.close(); cn.close()
+
+
+HISTORY_SQL = [
+    "CREATE TABLE IF NOT EXISTS precio_historial (id TEXT NOT NULL, fecha DATE NOT NULL, "
+    "precio DOUBLE PRECISION NOT NULL, PRIMARY KEY (id, fecha))",
+]
+# Dias de historial que se guardan (un registro solo cuando el precio cambia).
+HISTORY_DAYS = 365
+
+
+def record_price_history(cr, ids):
+    """Guarda el precio de hoy de los productos cuyo precio cambio desde el ultimo registro."""
+    if not ids:
+        return
+    cr.execute("""
+        INSERT INTO precio_historial (id, fecha, precio)
+        SELECT v.id, CURRENT_DATE, v.precio FROM vtex_productos v
+        WHERE v.id = ANY(%s) AND v.precio > 0
+          AND v.precio IS DISTINCT FROM (
+              SELECT h.precio FROM precio_historial h WHERE h.id = v.id ORDER BY h.fecha DESC LIMIT 1)
+        ON CONFLICT (id, fecha) DO UPDATE SET precio = EXCLUDED.precio
+    """, (list(ids),))
 
 
 def scrape_category_recursive(base_url, category, cadena, depth=0):
@@ -366,6 +389,8 @@ def cleanup_db(ok_chains=()):
         cr.execute("DELETE FROM vtex_productos WHERE updated_at < NOW() - INTERVAL '3 days' AND cadena = ANY(%s)",
                    (list(ok_chains),))
         log.info(f"  Removed {cr.rowcount} stale products (>3 days old) from {sorted(ok_chains)}")
+    cr.execute(f"DELETE FROM precio_historial WHERE fecha < CURRENT_DATE - {HISTORY_DAYS}")
+    log.info(f"  Removed {cr.rowcount} price history rows older than {HISTORY_DAYS} days")
     cn.commit()
     cr.execute("SELECT COUNT(*) FROM vtex_productos")
     total = cr.fetchone()[0]
@@ -383,7 +408,10 @@ def main():
     log.info("========== FULL CATALOG SCRAPER START ==========")
     # Fallar rapido si la base no anda: sin esto scrapea una hora para nada.
     try:
-        conn = pg(); conn.cursor().execute("SELECT 1"); conn.close()
+        conn = pg(); cur = conn.cursor()
+        for sql in HISTORY_SQL:
+            cur.execute(sql)
+        conn.commit(); conn.close()
     except Exception as e:
         log.error(f"No se puede conectar a la base (revisar DATABASE_URL): {e}")
         sys.exit(1)

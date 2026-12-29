@@ -150,4 +150,6 @@ SCHEMA_SQL = [
     "ALTER TABLE promos_bancarias ADD COLUMN IF NOT EXISTS clave TEXT",
     "ALTER TABLE promos_bancarias ADD COLUMN IF NOT EXISTS fuente TEXT DEFAULT 'semilla'",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_pb_clave ON promos_bancarias(clave)",
+    # Historial de precios: el scraper agrega una fila solo cuando el precio de un producto cambia
+    "CREATE TABLE IF NOT EXISTS precio_historial (id TEXT NOT NULL, fecha DATE NOT NULL, precio DOUBLE PRECISION NOT NULL, PRIMARY KEY (id, fecha))",
 ]
