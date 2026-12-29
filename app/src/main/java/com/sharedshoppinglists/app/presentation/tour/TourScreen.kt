@@ -69,6 +69,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sharedshoppinglists.app.domain.model.OwnPromo
 import com.sharedshoppinglists.app.domain.model.TourItem
 import com.sharedshoppinglists.app.presentation.promos.DAY_LABELS
+import com.sharedshoppinglists.app.presentation.promos.diaTexto
+import com.sharedshoppinglists.app.presentation.promos.nombreConMarca
 import com.sharedshoppinglists.app.domain.model.TourProducto
 import com.sharedshoppinglists.app.domain.model.TourSuper
 
@@ -118,7 +120,7 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit, onO
             }
             if (state.chainPromos.none { it.tieneActiva }) {
                 item {
-                    HintCard("Para ${state.dia.lowercase()} no tenés promos activas: el tour elige solo por precio. " +
+                    HintCard("Para ${diaTexto(state.dia).lowercase()} no tenés promos activas: el tour elige solo por precio. " +
                         "Marcá \"La tengo\" arriba o agregá las tuyas en \"Mis promos\" (medio de pago, %, tope y súper).",
                         onClick = onOpenPromos)
                 }
@@ -191,7 +193,7 @@ private fun BestDayCard(state: TourUiState, vm: TourViewModel) {
                     val selected = t.dia == state.dia
                     Row(Modifier.fillMaxWidth().clickable { vm.setDay(t.dia) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.dia + if (t == best) "  ⭐ conviene" else "", Modifier.weight(1f),
+                        Text(diaTexto(t.dia) + if (t == best) "  ⭐ conviene" else "", Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (selected || t == best) FontWeight.Bold else FontWeight.Normal,
                             color = if (t == best) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
@@ -306,7 +308,7 @@ private fun ProductRow(p: TourProducto, pinned: Boolean, onClick: () -> Unit) {
                 Text(p.busqueda.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("${p.nombre} · ${p.marca}", style = MaterialTheme.typography.bodySmall,
+            Text(nombreConMarca(p.nombre, p.marca), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -377,7 +379,7 @@ private fun ItemSheet(item: TourItem, state: TourUiState, vm: TourViewModel, onD
                     RadioButton(selected = state.pinned[item.key] == a.cadena, onClick = { vm.pin(item.key, a.cadena) })
                     Column(Modifier.weight(1f)) {
                         Text(a.cadena, style = MaterialTheme.typography.bodyLarge)
-                        Text("${a.nombre} · ${a.marca}", style = MaterialTheme.typography.bodySmall,
+                        Text(nombreConMarca(a.nombre, a.marca), style = MaterialTheme.typography.bodySmall,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(money(a.subtotal), style = MaterialTheme.typography.bodyLarge)
@@ -431,7 +433,7 @@ private fun PromoChainsSection(state: TourUiState, vm: TourViewModel, onAddPromo
     val ocultasTotal = chains.sumOf { cp -> cp.promos.count { !it.activa } }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Súpers con promo el ${state.dia.lowercase()}", style = MaterialTheme.typography.titleMedium,
+            Text("Súpers con promo el ${diaTexto(state.dia).lowercase()}", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold)
             Text("Solo se usan tus promos y las que marcaste con \"La tengo\". Marcá a qué súper querés ir.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

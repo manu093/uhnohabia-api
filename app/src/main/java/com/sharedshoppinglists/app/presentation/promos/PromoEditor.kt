@@ -45,6 +45,13 @@ val DAY_LABELS = mapOf(
     "Viernes" to "Vie", "Sábados" to "Sáb", "Domingo" to "Dom",
 )
 
+/** Dia para mostrar: la base guarda "Sábados" en plural. */
+fun diaTexto(d: String): String = if (d == "Sábados") "Sábado" else d
+
+/** "Leche Entera La Serenísima" + marca, sin repetir la marca si ya esta en el nombre ni dejar " · " colgando. */
+fun nombreConMarca(nombre: String, marca: String): String =
+    if (marca.isBlank() || OwnPromo.normName(nombre).contains(OwnPromo.normName(marca))) nombre else "$nombre · $marca"
+
 private val DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 fun venceText(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(DATE_FMT)

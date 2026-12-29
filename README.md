@@ -43,13 +43,17 @@ Para compilar usá JDK 21 (AGP 9.5, Gradle 9.9). La URL del backend se puede cam
 
 - **Listas compartidas** (Firestore): por email o por enlace (`/share/lists/{id}/link`).
 - **Importar lista** desde texto: categoría, emoji y cantidad automáticos.
-- **Comparador / optimizador** de precios por cadena con promos bancarias (`api/optimizer.py`).
+- **Mis bancos y promos**: un solo lugar para las promos propias (`OwnPromosStore`) y las del sistema
+  marcadas "La tengo" (`ActivePromosStore`). Lo leen el Tour, Precios y el comparador manual.
+  `PromoMigration` pasa una vez las Tarjetas, Afinidad y Medios de pago de versiones anteriores.
+- **Comparador manual** con tus precios cargados por súper; aplica la mejor promo del día con su tope.
 - **Tour de compras** (`api/tour.py`, `POST /catalog/tour`): reparte la lista entre varios súper
   para aprovechar los topes de reintegro. Búsqueda local sobre subconjuntos de cadenas; los topes
   por súper son cóncavos y los **topes compartidos** (un solo tope para todas las cadenas, ej.
   Naranja X semanal) se reparten sobre el plan completo.
-  - En el tour solo se usan las promos propias del usuario y las del sistema marcadas "La tengo";
-    no se usan los medios de pago guardados en el comparador.
+  - En el tour solo se usan las promos propias del usuario y las del sistema marcadas "La tengo".
+  - "¿Qué día conviene?" calcula el tour para los 7 días en paralelo.
+  - `POST /catalog/optimizar` (`api/optimizer.py`) sigue en el backend para versiones viejas de la app.
 - **Alexa** (`alexa/`, `api/routers/voice.py`): agregar productos por voz; si no se dice la lista,
   usa la última modificada.
 

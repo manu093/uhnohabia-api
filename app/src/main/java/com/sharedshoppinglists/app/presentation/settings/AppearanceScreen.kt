@@ -57,8 +57,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
     val themes = remember { listOf(
         ThemeOption("dynamic", "Auto", "Colores del sistema", Color(0xFF6750A4), Color(0xFFEADDFF)),
         ThemeOption("green", "Fresh", "Verde y teal", Color(0xFF2D8F5E), Color(0xFFDBF5E7)),
-        ThemeOption("blue", "Azul", "Azul clasico", Color(0xFF1565C0), Color(0xFFE3F2FD)),
-        ThemeOption("orange", "Naranja", "Calido y energico", Color(0xFFE65100), Color(0xFFFFF3E0)),
+        ThemeOption("blue", "Azul", "Azul clásico", Color(0xFF1565C0), Color(0xFFE3F2FD)),
+        ThemeOption("orange", "Naranja", "Cálido y enérgico", Color(0xFFE65100), Color(0xFFFFF3E0)),
         ThemeOption("minimal", "Gris", "Neutro y limpio", Color(0xFF424242), Color(0xFFF5F5F5))
     ) }
 

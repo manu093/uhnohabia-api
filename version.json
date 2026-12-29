@@ -1,6 +1,6 @@
 {
-  "versionCode": 36,
-  "versionName": "1.10.0",
-  "releaseNotes": "Historial de precios: toca un producto en Precios para ver como cambio y seguilo para que te avisemos cuando baje. Tambien ves si un precio subio o bajo en el ultimo mes y hace cuanto se actualizaron los precios.",
+  "versionCode": 37,
+  "versionName": "1.11.0",
+  "releaseNotes": "Todo en un lugar: 'Mis bancos y promos' junta tus tarjetas, billeteras y promos (lo usan el Tour, Precios y el comparador; lo que tenias cargado se pasa solo). El Tour ahora te dice que dia conviene comprar. Cerrar sesion funciona bien, cambiar el tema ya no te saca de la pantalla, cantidades con decimales, categorias automaticas al cargar a mano o por voz y muchos textos corregidos.",
   "forceUpdate": false
 }

@@ -1,5 +1,19 @@
 # Changelog - Uh No Habia
 
+## v1.11.0
+- "Mis bancos y promos": una sola pantalla (inicio y Ajustes) con tus promos propias y "La tengo" en las
+  de los súper, con búsqueda y "marcar todas" por banco. La usan el Tour, Precios y el comparador manual.
+- Migración automática: Tarjetas y Afinidad pasan a promos propias (con vencimiento) y los Medios de pago
+  elegidos marcan "La tengo" en las promos de esos bancos. Se quitan esas tres pantallas.
+- "Optimizar precios" se integra al Tour: nuevo "¿Qué día conviene?" que compara toda la semana.
+- Auditoría de coherencia: cerrar sesión cierra de verdad; cambiar el tema no te devuelve a Listas;
+  barras del sistema legibles con AMOLED/Gris + noche automática; lista abierta desde Buscar con título;
+  importar une repetidos; categoría y emoji automáticos al cargar a mano o por voz; cantidades con
+  decimales; "null" fuera de Promos banco; errores de login en castellano; tildes en toda la app.
+- Escáner: botón para buscar los precios del producto escaneado.
+- Backend: sin medios de pago no se aplican promos; el ranking prioriza la cadena que tiene todo;
+  días de promo sin importar tildes ni plural; búsqueda por palabra completa, singular y sin variantes.
+
 ## v1.10.0
 - Historial de precios: tocar un producto en Precios muestra su evolucion de los ultimos 6 meses.
 - Alertas de precio: "Avisarme cuando baje" y pantalla "Alertas de precio"; un worker revisa cada 6 horas

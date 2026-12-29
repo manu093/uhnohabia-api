@@ -57,9 +57,11 @@ fun MyPromosScreen(viewModel: MyPromosViewModel, onBack: () -> Unit) {
     var filtro by rememberSaveable { mutableStateOf("") }
     var soloTengo by rememberSaveable { mutableStateOf(false) }
 
+    // Sin importar tildes: "nacion" encuentra "Banco Nación"
+    val q = OwnPromo.normName(filtro)
     val filtradas = state.db.filter { p ->
         (!soloTengo || p.id.toString() in state.activeIds) &&
-            (filtro.isBlank() || listOf(p.banco, p.tarjeta, p.cadena).any { it.contains(filtro.trim(), ignoreCase = true) })
+            (q.isBlank() || listOf(p.banco, p.tarjeta, p.cadena).any { OwnPromo.normName(it).contains(q) })
     }
     val marcadas = state.db.count { it.id.toString() in state.activeIds }
 
@@ -167,7 +169,7 @@ private fun DbPromoItem(promo: PromoBancaria, active: Boolean, onToggle: () -> U
             Column(Modifier.weight(1f)) {
                 Text(listOf(promo.banco, promo.tarjeta).filter { it.isNotBlank() }.distinct().joinToString(" — "),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("${qty(promo.descuentoPct)}% · ${promo.diaSemana.ifBlank { "Todos los días" }}" +
+                Text("${qty(promo.descuentoPct)}% · ${diaTexto(promo.diaSemana).ifBlank { "Todos los días" }}" +
                     (if (promo.topeReintegro > 0) " · tope ${money(promo.topeReintegro)}" else " · sin tope"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
