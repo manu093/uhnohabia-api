@@ -53,6 +53,7 @@ object TourJson {
         .put("tope", p.tope ?: JSONObject.NULL)
         .put("dias", JSONArray(p.dias)).put("cadenas", JSONArray(p.cadenas))
         .put("compartido", p.compartido)
+        .apply { p.vence?.let { put("vence", it) } }
 
     fun promoFromJson(o: JSONObject): OwnPromo = OwnPromo(
         id = o.optString("id"),
@@ -62,6 +63,7 @@ object TourJson {
         dias = o.optJSONArray("dias").strings(),
         cadenas = o.optJSONArray("cadenas").strings(),
         compartido = o.optBoolean("compartido", false),
+        vence = if (o.has("vence") && !o.isNull("vence")) o.optLong("vence") else null,
     )
 
     fun requestToJson(r: TourRequest): JSONObject = JSONObject().apply {
@@ -74,7 +76,7 @@ object TourJson {
         put("dia_semana", r.dia)
         put("medios_pago_ids", JSONArray(r.mediosPagoIds))
         put("tarjetas_seleccionadas", JSONObject(r.tarjetasSeleccionadas.mapValues { JSONArray(it.value) }))
-        put("promos_propias", JSONArray().apply { r.promosPropias.forEach { put(promoToJson(it)) } })
+        put("promos_propias", JSONArray().apply { r.promosPropias.filter { it.vigente() }.forEach { put(promoToJson(it)) } })
         put("promos_ids", JSONArray(r.promosIds))
         if (r.cadenas.isNotEmpty()) put("cadenas", JSONArray(r.cadenas))
         put("excluidas", JSONArray(r.excluidas.toList()))

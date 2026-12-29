@@ -70,7 +70,14 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit, onO
     val history by viewModel.history.collectAsStateWithLifecycle()
     val historyLoading by viewModel.historyLoading.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val activePromoIds = remember { getActivePromoIds(context) }
+    // Las mismas promos que usa el Tour: "La tengo" + las tuyas vigentes (se releen al volver de Mis bancos y promos)
+    var activePromoIds by remember { mutableStateOf(com.sharedshoppinglists.app.data.local.ActivePromosStore.load(context)) }
+    var ownPromos by remember { mutableStateOf(com.sharedshoppinglists.app.data.local.OwnPromosStore.load(context).filter { it.vigente() }) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        activePromoIds = com.sharedshoppinglists.app.data.local.ActivePromosStore.load(context)
+        ownPromos = com.sharedshoppinglists.app.data.local.OwnPromosStore.load(context).filter { it.vigente() }
+        onPauseOrDispose { }
+    }
     val activePromos = promos.filter { activePromoIds.contains(it.id.toString()) }
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -143,7 +150,11 @@ fun PriceCatalogScreen(viewModel: PriceCatalogViewModel, onBack: () -> Unit, onO
                     Spacer(Modifier.height(4.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(products, key = { it.id }) { p ->
-                            val productPromos = activePromos.filter { it.cadena.equals(p.cadena, ignoreCase = true) }
+                            val productPromos = activePromos.filter { it.cadena.equals(p.cadena, ignoreCase = true) } +
+                                ownPromos.filter { it.appliesTo(p.cadena) }.map { o ->
+                                    PromoBancaria(id = -1, cadena = p.cadena, banco = o.medio, tarjeta = "", descuentoPct = o.pct,
+                                        diaSemana = o.dias.joinToString(", "), topeReintegro = o.tope ?: 0.0, condiciones = "")
+                                }
                             ProductPriceCard(p, p == products.first(), productPromos, watched = p.id in watchedIds,
                                 onClick = { viewModel.openDetail(p) })
                         }
@@ -207,7 +218,7 @@ private fun ProductPriceCard(product: SepaProductInfo, isCheapest: Boolean, prom
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(Icons.Default.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(14.dp))
-                            Text("${promo.banco} ${promo.tarjeta}${if (promo.diaSemana.isNotBlank()) " (${promo.diaSemana})" else ""}",
+                            Text("${listOf(promo.banco, promo.tarjeta).filter { it.isNotBlank() }.joinToString(" ")}${if (promo.diaSemana.isNotBlank()) " (${promo.diaSemana})" else ""}",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
                         }
                         Text("${money(finalPrice)} (-${promo.descuentoPct.toInt()}%)",

@@ -9,7 +9,7 @@ import com.sharedshoppinglists.app.domain.model.AffinityProgram
 import com.sharedshoppinglists.app.domain.model.ComparisonResult
 import com.sharedshoppinglists.app.domain.model.ManualPrice
 import com.sharedshoppinglists.app.domain.model.MySupermarket
-import com.sharedshoppinglists.app.domain.repository.DiscountCardRepository
+import com.sharedshoppinglists.app.domain.model.OwnPromo
 import com.sharedshoppinglists.app.domain.repository.ManualPriceComparatorRepository
 import com.sharedshoppinglists.app.domain.repository.ShoppingListRepository
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,16 +17,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
-import java.math.BigDecimal
 import java.time.LocalDate
-import javax.inject.Inject
 
-class ManualPriceComparatorRepositoryImpl @Inject constructor(
+class ManualPriceComparatorRepositoryImpl(
     private val supermarketDao: SupermarketDao,
     private val manualPriceDao: ManualPriceDao,
     private val affinityProgramDao: AffinityProgramDao,
     private val shoppingListRepository: ShoppingListRepository,
-    private val discountCardRepository: DiscountCardRepository,
+    private val ownPromos: () -> List<OwnPromo>,
     private val firestore: FirebaseFirestore
 ) : ManualPriceComparatorRepository {
 
@@ -101,8 +99,7 @@ class ManualPriceComparatorRepositoryImpl @Inject constructor(
         val products = shoppingListRepository.getProducts(listId).first()
         val supermarkets = supermarketDao.getByUserIdOnce(userId).map { it.toDomain() }
         val allPrices = manualPriceDao.getByUserIdOnce(userId).map { it.toDomain() }
-        val affinityPrograms = affinityProgramDao.getByUserIdOnce(userId).map { it.toDomain() }
-        val today = LocalDate.now()
+        val promosHoy = ownPromos().filter { it.vigente() && it.appliesOn(dayName(LocalDate.now())) }
 
         val productNames = products.map { it.name.lowercase().trim() }
 
@@ -123,27 +120,11 @@ class ManualPriceComparatorRepositoryImpl @Inject constructor(
                 }
             }
 
-            // Apply discount cards
-            val applicableCards = discountCardRepository.getApplicableDiscounts(
-                supermarketId = supermarket.name,
-                purchaseAmount = BigDecimal.valueOf(subtotal),
-                date = today
-            )
-            val bestCard = applicableCards.maxByOrNull {
-                it.applicableSupermarkets[supermarket.name]?.percentage?.toDouble() ?: 0.0
-            }
-            val cardDiscountPct = bestCard?.applicableSupermarkets?.get(supermarket.name)
-                ?.percentage?.toDouble() ?: 0.0
-            val cardDiscount = subtotal * cardDiscountPct / 100.0
-
-            // Apply affinity programs
-            val applicableAffinity = affinityPrograms.filter { prog ->
-                prog.supermarketId == supermarket.id &&
-                    (prog.validFrom == null || !today.isBefore(prog.validFrom)) &&
-                    (prog.validUntil == null || !today.isAfter(prog.validUntil))
-            }
-            val bestAffinity = applicableAffinity.maxByOrNull { it.discountPercentage }
-            val affinityDiscountAmt = (subtotal - cardDiscount) * (bestAffinity?.discountPercentage ?: 0.0) / 100.0
+            // Promos de "Mis bancos y promos" vigentes hoy en este super: se aplica la que mas descuenta (con su tope)
+            val best = promosHoy.filter { it.appliesTo(supermarket.name) }
+                .maxByOrNull { promoDiscount(it, subtotal) }
+            val cardDiscount = best?.let { promoDiscount(it, subtotal) } ?: 0.0
+            val affinityDiscountAmt = 0.0
 
             val total = subtotal - cardDiscount - affinityDiscountAmt
 
@@ -154,10 +135,20 @@ class ManualPriceComparatorRepositoryImpl @Inject constructor(
                 affinityDiscount = affinityDiscountAmt,
                 total = total,
                 missingProducts = missing,
-                appliedCardName = bestCard?.issuer,
-                appliedAffinityName = bestAffinity?.name
+                appliedCardName = best?.medio,
+                appliedAffinityName = null
             )
         }.sortedBy { it.total }
+    }
+
+    private fun promoDiscount(p: OwnPromo, subtotal: Double): Double =
+        (subtotal * p.pct / 100.0).let { d -> p.tope?.let { minOf(d, it) } ?: d }
+
+    private fun dayName(d: LocalDate): String = when (d.dayOfWeek) {
+        java.time.DayOfWeek.MONDAY -> "Lunes"; java.time.DayOfWeek.TUESDAY -> "Martes"
+        java.time.DayOfWeek.WEDNESDAY -> "Miércoles"; java.time.DayOfWeek.THURSDAY -> "Jueves"
+        java.time.DayOfWeek.FRIDAY -> "Viernes"; java.time.DayOfWeek.SATURDAY -> "Sábado"
+        else -> "Domingo"
     }
 
     // --- Price history ---

@@ -10,8 +10,7 @@ import com.sharedshoppinglists.app.data.remote.PromoBancaria
 import com.sharedshoppinglists.app.domain.model.ChainPromos
 import com.sharedshoppinglists.app.domain.model.DayPromo
 import com.sharedshoppinglists.app.domain.model.OpcionProducto
-import com.sharedshoppinglists.app.presentation.manualcomparator.getActivePromoIds
-import com.sharedshoppinglists.app.presentation.manualcomparator.saveActivePromoIds
+import com.sharedshoppinglists.app.data.local.ActivePromosStore
 import com.sharedshoppinglists.app.domain.model.OwnPromo
 import com.sharedshoppinglists.app.domain.model.TourItem
 import com.sharedshoppinglists.app.domain.model.TourRequest
@@ -21,6 +20,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Calendar
-import java.util.UUID
 import javax.inject.Inject
 
 data class TourUiState(
@@ -50,6 +49,8 @@ data class TourUiState(
     val activeDbIds: Set<String> = emptySet(),          // marcadas como "La tengo"
     val selectedChains: Set<String>? = null,            // null = los supers con promo activa
     val includeNoPromo: Boolean = true,                 // sumar supers sin promo si convienen
+    val dayTotals: List<DayTotal>? = null,              // "¿Qué día conviene?" (null = no calculado)
+    val loadingDays: Boolean = false,
 ) {
     val activeItems get() = items.filter { it.key !in removed }
     val promosToday get() = promos.filter { it.appliesOn(dia) }
@@ -66,6 +67,9 @@ data class TourUiState(
     }
 }
 
+/** Total estimado del tour si compraras ese dia (con las promos de ese dia). */
+data class DayTotal(val dia: String, val total: Double?, val ahorro: Double, val faltantes: Int)
+
 @HiltViewModel
 class TourViewModel @Inject constructor(
     private val shoppingListRepository: ShoppingListRepository,
@@ -76,7 +80,7 @@ class TourViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(TourUiState(
         promos = OwnPromosStore.load(context),
-        activeDbIds = getActivePromoIds(context),
+        activeDbIds = ActivePromosStore.load(context),
     ))
     val state: StateFlow<TourUiState> = _state.asStateFlow()
     private var job: Job? = null
@@ -99,7 +103,7 @@ class TourViewModel @Inject constructor(
         }
     }
 
-    fun recompute() {
+    fun recompute(keepDays: Boolean = false) {
         val s = _state.value
         if (s.activeItems.isEmpty()) {
             _state.update { it.copy(result = null, loading = false, error = "No hay productos pendientes en la lista.") }
@@ -109,24 +113,9 @@ class TourViewModel @Inject constructor(
         job = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             try {
-                val chainPrefs = context.getSharedPreferences("chain_prefs", Context.MODE_PRIVATE)
-                val req = TourRequest(
-                    items = s.activeItems,
-                    dia = s.dia,
-                    // Solo cuentan las promos que se ven en esta pantalla (tuyas o "La tengo"):
-                    // los medios de pago del comparador no se suman en silencio.
-                    mediosPagoIds = emptyList(),
-                    tarjetasSeleccionadas = emptyMap(),
-                    promosPropias = s.promos,
-                    promosIds = s.activeDbIds.mapNotNull { it.toIntOrNull() },
-                    cadenas = chainPrefs.getStringSet("selected_chains", null)?.toList() ?: emptyList(),
-                    excluidas = s.excludedForRequest,
-                    fijados = s.pinned.filterKeys { it !in s.removed },
-                    maxSupers = s.maxSupers,
-                    ahorroMinimoPorSuper = 2000.0,
-                )
-                val result = tourApi.tour(req)
-                _state.update { it.copy(result = result, loading = false) }
+                val result = tourApi.tour(buildRequest(s))
+                // Cualquier cambio invalida la comparacion por dia
+                _state.update { it.copy(result = result, loading = false, dayTotals = if (keepDays) it.dayTotals else null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -135,9 +124,56 @@ class TourViewModel @Inject constructor(
         }
     }
 
+    private fun buildRequest(s: TourUiState): TourRequest {
+        val chainPrefs = context.getSharedPreferences("chain_prefs", Context.MODE_PRIVATE)
+        return TourRequest(
+            items = s.activeItems,
+            dia = s.dia,
+            // Solo cuentan tus promos y las marcadas con "La tengo" (Mis bancos y promos)
+            mediosPagoIds = emptyList(),
+            tarjetasSeleccionadas = emptyMap(),
+            promosPropias = s.promos,
+            promosIds = s.activeDbIds.mapNotNull { it.toIntOrNull() },
+            cadenas = chainPrefs.getStringSet("selected_chains", null)?.toList() ?: emptyList(),
+            excluidas = s.excludedForRequest,
+            fijados = s.pinned.filterKeys { it !in s.removed },
+            maxSupers = s.maxSupers,
+            ahorroMinimoPorSuper = 2000.0,
+        )
+    }
+
+    /** Relee "Mis bancos y promos" (al volver de esa pantalla) y recalcula si cambio algo. */
+    fun reloadPromos() {
+        val own = OwnPromosStore.load(context)
+        val active = ActivePromosStore.load(context)
+        val s = _state.value
+        if (own == s.promos && active == s.activeDbIds) return
+        _state.update { it.copy(promos = own, activeDbIds = active) }
+        if (s.items.isNotEmpty()) recompute()
+    }
+
+    /** Calcula el tour para cada dia de la semana (en paralelo) con la misma lista y ajustes. */
+    fun compareDays() {
+        val s = _state.value
+        if (s.activeItems.isEmpty() || s.loadingDays) return
+        _state.update { it.copy(loadingDays = true) }
+        viewModelScope.launch {
+            val totals = kotlinx.coroutines.coroutineScope {
+                DAYS.map { d ->
+                    async {
+                        // Cada dia con sus propias promos: la eleccion de supers vuelve a "los que tienen promo"
+                        val r = runCatching { tourApi.tour(buildRequest(s.copy(dia = d, selectedChains = null))) }.getOrNull()
+                        DayTotal(d, r?.totalFinal, r?.ahorro ?: 0.0, r?.faltantes?.size ?: 0)
+                    }
+                }.map { it.await() }
+            }
+            _state.update { it.copy(dayTotals = totals, loadingDays = false) }
+        }
+    }
+
     // --- Ajustes generales ---
     // Al cambiar de dia cambian las promos: la eleccion de supers vuelve a "los que tienen promo"
-    fun setDay(dia: String) { _state.update { it.copy(dia = dia, selectedChains = null) }; recompute() }
+    fun setDay(dia: String) { _state.update { it.copy(dia = dia, selectedChains = null) }; recompute(keepDays = true) }
 
     fun toggleChain(cadena: String) {
         _state.update { s ->
@@ -154,7 +190,7 @@ class TourViewModel @Inject constructor(
     fun toggleDbPromo(id: Int) {
         val key = id.toString()
         val ids = _state.value.activeDbIds.let { if (key in it) it - key else it + key }
-        saveActivePromoIds(context, ids)
+        ActivePromosStore.save(context, ids)
         _state.update { it.copy(activeDbIds = ids) }
         recompute()
     }
@@ -217,22 +253,6 @@ class TourViewModel @Inject constructor(
         recompute()
     }
 
-    // --- Mis promos ---
-    fun savePromo(p: OwnPromo) {
-        val withId = if (p.id.isBlank()) p.copy(id = UUID.randomUUID().toString()) else p
-        val list = _state.value.promos.filter { it.id != withId.id } + withId
-        OwnPromosStore.save(context, list)
-        _state.update { it.copy(promos = list) }
-        recompute()
-    }
-
-    fun deletePromo(id: String) {
-        val list = _state.value.promos.filter { it.id != id }
-        OwnPromosStore.save(context, list)
-        _state.update { it.copy(promos = list) }
-        recompute()
-    }
-
     companion object {
         /** Supers con alguna promo el dia elegido (propias + del sistema), los activos primero. */
         fun chainPromos(
@@ -240,7 +260,7 @@ class TourViewModel @Inject constructor(
         ): List<ChainPromos> {
             val map = linkedMapOf<String, MutableList<DayPromo>>()
             fun key(c: String) = allChains.firstOrNull { it.equals(c, ignoreCase = true) } ?: c
-            own.filter { it.appliesOn(dia) }.forEach { p ->
+            own.filter { it.vigente() && it.appliesOn(dia) }.forEach { p ->
                 val chains = p.cadenas.ifEmpty { allChains }
                 chains.forEach { c ->
                     map.getOrPut(key(c)) { mutableListOf() }

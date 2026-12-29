@@ -35,10 +35,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Loyalty
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Star
@@ -98,11 +96,9 @@ import java.time.format.DateTimeFormatter
 fun ShoppingListsScreen(
     viewModel: ShoppingListViewModel,
     onListClick: (String) -> Unit,
-    onDiscountCardsClick: () -> Unit = {},
     onCategoryManagementClick: () -> Unit = {},
     onKnownProductsClick: () -> Unit = {},
     onMySupermarketsClick: () -> Unit = {},
-    onAffinityProgramsClick: () -> Unit = {},
     onBarcodeScannerClick: () -> Unit = {},
     onMyBankPromosClick: () -> Unit = {},
     onLogout: () -> Unit = {}
@@ -223,9 +219,7 @@ fun ShoppingListsScreen(
                     onCategories = onCategoryManagementClick,
                     onSupermarkets = onMySupermarketsClick,
                     onBankPromos = onMyBankPromosClick,
-                    onDiscountCards = onDiscountCardsClick,
-                    onBarcode = onBarcodeScannerClick,
-                    onAffinityPrograms = onAffinityProgramsClick
+                    onBarcode = onBarcodeScannerClick
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -403,17 +397,13 @@ private fun QuickAccessRow(
     onCategories: () -> Unit,
     onSupermarkets: () -> Unit,
     onBankPromos: () -> Unit,
-    onDiscountCards: () -> Unit,
-    onBarcode: () -> Unit,
-    onAffinityPrograms: () -> Unit
+    onBarcode: () -> Unit
 ) {
     val items = listOf(
         QuickAccess("Mis productos", Icons.Filled.Inventory2, onKnownProducts),
         QuickAccess("Categorías", Icons.Filled.Category, onCategories),
         QuickAccess("Mis súper", Icons.Filled.Store, onSupermarkets),
-        QuickAccess("Promos banco", Icons.Filled.CreditCard, onBankPromos),
-        QuickAccess("Tarjetas", Icons.Filled.Loyalty, onDiscountCards),
-        QuickAccess("Afinidad", Icons.Filled.CardMembership, onAffinityPrograms),
+        QuickAccess("Bancos y promos", Icons.Filled.CreditCard, onBankPromos),
         QuickAccess("Escanear", Icons.Filled.QrCodeScanner, onBarcode)
     )
     LazyRow(

@@ -68,34 +68,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sharedshoppinglists.app.domain.model.OwnPromo
 import com.sharedshoppinglists.app.domain.model.TourItem
+import com.sharedshoppinglists.app.presentation.promos.DAY_LABELS
 import com.sharedshoppinglists.app.domain.model.TourProducto
 import com.sharedshoppinglists.app.domain.model.TourSuper
 
 
 private fun qtyText(q: Double): String = qty(q)
 
-private val DAY_LABELS = mapOf(
-    "Lunes" to "Lun", "Martes" to "Mar", "Miércoles" to "Mié", "Jueves" to "Jue",
-    "Viernes" to "Vie", "Sábados" to "Sáb", "Domingo" to "Dom",
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit) {
+fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit, onOpenPromos: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(listId) { viewModel.load(listId) }
     var itemSheet by remember { mutableStateOf<String?>(null) }
-    var showPromos by remember { mutableStateOf(false) }
+    // Al volver de "Mis bancos y promos" se toman los cambios
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        viewModel.reloadPromos()
+        onPauseOrDispose { }
+    }
 
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("Tour de compras", fontWeight = FontWeight.Bold) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
             actions = {
-                TextButton(onClick = { showPromos = true }) {
+                TextButton(onClick = onOpenPromos) {
                     Icon(Icons.Default.LocalOffer, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Mis promos (${state.promos.size})")
+                    Text("Mis promos")
                 }
             }
         )
@@ -109,7 +110,8 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit) {
                 item { com.sharedshoppinglists.app.presentation.common.CatalogFreshnessLabel(state.catalogStatus) }
             }
             item { Controls(state, viewModel) }
-            item { PromoChainsSection(state, viewModel, onAddPromo = { showPromos = true }) }
+            item { BestDayCard(state, viewModel) }
+            item { PromoChainsSection(state, viewModel, onAddPromo = onOpenPromos) }
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.error?.let { err ->
                 item { Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
@@ -117,9 +119,8 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit) {
             if (state.chainPromos.none { it.tieneActiva }) {
                 item {
                     HintCard("Para ${state.dia.lowercase()} no tenés promos activas: el tour elige solo por precio. " +
-                        "Marcá \"La tengo\" arriba o agregá las tuyas en \"Mis promos\" (medio de pago, %, tope y súper).") {
-                        showPromos = true
-                    }
+                        "Marcá \"La tengo\" arriba o agregá las tuyas en \"Mis promos\" (medio de pago, %, tope y súper).",
+                        onClick = onOpenPromos)
                 }
             }
             state.result?.let { r ->
@@ -145,7 +146,6 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit) {
         val item = state.items.find { it.key == key }
         if (item != null) ItemSheet(item, state, viewModel, onDismiss = { itemSheet = null })
     }
-    if (showPromos) PromosSheet(state, viewModel, onDismiss = { showPromos = false })
 }
 
 @Composable
@@ -163,6 +163,45 @@ private fun Controls(state: TourUiState, vm: TourViewModel) {
             (1..4).forEach { n ->
                 FilterChip(selected = state.maxSupers == n, onClick = { vm.setMaxSupers(n) },
                     label = { Text(if (n == 1) "1 súper" else "$n súper") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun BestDayCard(state: TourUiState, vm: TourViewModel) {
+    val totals = state.dayTotals
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (totals == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("¿Qué día conviene?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Compara toda la semana con tus promos", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.loadingDays) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    else OutlinedButton(onClick = { vm.compareDays() }, enabled = state.activeItems.isNotEmpty()) { Text("Comparar") }
+                }
+            } else {
+                Text("Total por día", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                // Gana el que tiene todo; entre esos, el mas barato
+                val best = totals.filter { it.total != null }.minWithOrNull(compareBy({ it.faltantes }, { it.total }))
+                totals.forEach { t ->
+                    val selected = t.dia == state.dia
+                    Row(Modifier.fillMaxWidth().clickable { vm.setDay(t.dia) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.dia + if (t == best) "  ⭐ conviene" else "", Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected || t == best) FontWeight.Bold else FontWeight.Normal,
+                            color = if (t == best) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        Text(t.total?.let { money(it) + (if (t.faltantes > 0) " (faltan ${t.faltantes})" else "") } ?: "sin datos",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+                Text("Tocá un día para ver el tour de ese día.", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -383,113 +422,6 @@ private fun ItemSheet(item: TourItem, state: TourUiState, vm: TourViewModel, onD
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PromosSheet(state: TourUiState, vm: TourViewModel, onDismiss: () -> Unit) {
-    var editing by remember { mutableStateOf<OwnPromo?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-            Text("Mis promos", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("Cargá las promos de tus bancos y billeteras. El tour reparte la compra para aprovechar cada tope.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            state.promos.forEach { p ->
-                Row(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${p.medio} · ${qtyText(p.pct)}%" + (p.tope?.let { " · tope ${money(it)}" } ?: ""),
-                            style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        val dias = if (p.dias.isEmpty()) "Todos los días" else p.dias.joinToString(", ") { DAY_LABELS[it] ?: it }
-                        val supers = if (p.cadenas.isEmpty()) "todos los súper" else p.cadenas.joinToString(", ")
-                        Text("$dias · $supers" + (p.gastoMaximo?.let {
-                                " · hasta ${money(it)}" + if (p.compartido) " en total (tope compartido)" else " por súper"
-                            } ?: ""),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { vm.deletePromo(p.id) }) { Icon(Icons.Default.Delete, "Borrar") }
-                }
-            }
-            if (state.promos.isEmpty()) {
-                Text("Todavía no cargaste promos.", Modifier.padding(vertical = 12.dp))
-            }
-            OutlinedButton(onClick = { editing = OwnPromo("", "", 0.0, null) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, null)
-                Spacer(Modifier.width(6.dp))
-                Text("Agregar promo")
-            }
-        }
-    }
-    editing?.let { p ->
-        PromoDialog(p, state.cadenas.ifEmpty { state.result?.cadenasConsideradas.orEmpty() },
-            onDismiss = { editing = null }, onSave = { vm.savePromo(it); editing = null })
-    }
-}
-
-@Composable
-private fun PromoDialog(initial: OwnPromo, cadenas: List<String>, onDismiss: () -> Unit, onSave: (OwnPromo) -> Unit) {
-    var medio by remember { mutableStateOf(initial.medio) }
-    var pct by remember { mutableStateOf(if (initial.pct > 0) qtyText(initial.pct) else "") }
-    var tope by remember { mutableStateOf(initial.tope?.let { qtyText(it) } ?: "") }
-    var dias by remember { mutableStateOf(initial.dias.toSet()) }
-    var supers by remember { mutableStateOf(initial.cadenas.toSet()) }
-    // Las promos nuevas arrancan con tope compartido: es lo habitual (ej: Naranja X, tope por semana)
-    var compartido by remember { mutableStateOf(if (initial.id.isBlank()) true else initial.compartido) }
-    val pctValue = pct.replace(",", ".").toDoubleOrNull()
-    val topeValue = tope.replace(".", "").replace(",", ".").toDoubleOrNull()
-    val valid = medio.isNotBlank() && pctValue != null && pctValue > 0 && pctValue <= 100
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial.id.isBlank()) "Nueva promo" else "Editar promo") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(medio, { medio = it }, label = { Text("Medio de pago (ej: Naranja X)") }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(pct, { pct = it }, label = { Text("% desc.") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
-                    OutlinedTextField(tope, { tope = it }, label = { Text("Tope $ (opcional)") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1.4f))
-                }
-                if (pctValue != null && pctValue > 0 && topeValue != null && topeValue > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Un solo tope para todos los súper", style = MaterialTheme.typography.bodyMedium)
-                            Text(if (compartido) "El tope se reparte entre los súper (lo más común)"
-                                else "Cada súper tiene su propio tope",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = compartido, onCheckedChange = { compartido = it })
-                    }
-                    Text("Conviene gastar hasta ${money(topeValue / (pctValue / 100))}" +
-                        if (compartido) " en total" else " por súper",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-                Text("Días (ninguno = todos)", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TourViewModel.DAYS.forEach { d ->
-                        FilterChip(selected = d in dias, onClick = { dias = if (d in dias) dias - d else dias + d },
-                            label = { Text(DAY_LABELS[d] ?: d) })
-                    }
-                }
-                Text("Súper (ninguno = todos)", style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    cadenas.forEach { c ->
-                        FilterChip(selected = c in supers, onClick = { supers = if (c in supers) supers - c else supers + c },
-                            label = { Text(c) })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = valid, onClick = {
-                onSave(initial.copy(medio = medio.trim(), pct = pctValue ?: 0.0, tope = topeValue?.takeIf { it > 0 },
-                    dias = TourViewModel.DAYS.filter { it in dias }, cadenas = cadenas.filter { it in supers } +
-                        supers.filter { it !in cadenas }, compartido = compartido))
-            }) { Text("Guardar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
 }
 
 @Composable

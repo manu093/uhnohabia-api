@@ -112,8 +112,8 @@ fun SettingsScreen(
             SettingsItem(
                 icon = "\uD83D\uDCB3",
                 iconBg = Color(0xFFE65100),
-                title = "Medios de pago",
-                subtitle = "Bancos, billeteras y descuentos",
+                title = "Mis bancos y promos",
+                subtitle = "Tus tarjetas, billeteras y promos de cada súper",
                 onClick = onPaymentMethodsClick
             )
 

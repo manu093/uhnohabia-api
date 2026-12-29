@@ -9,7 +9,14 @@ data class OwnPromo(
     val dias: List<String> = emptyList(),     // vacio = todos los dias
     val cadenas: List<String> = emptyList(),  // vacio = todos los supers
     val compartido: Boolean = false,          // un solo tope para todos los supers (ej: Naranja X, tope semanal)
+    val vence: Long? = null,                  // ultimo dia valido (epochDay); null = sin vencimiento
 ) {
+    fun vigente(hoy: Long = java.time.LocalDate.now().toEpochDay()): Boolean = vence == null || hoy <= vence
+
+    /** Si aplica en ese super (vacio = todos), sin importar mayusculas ni tildes. */
+    fun appliesTo(cadena: String): Boolean =
+        cadenas.isEmpty() || cadenas.any { normName(it) == normName(cadena) }
+
     /** Gasto maximo que recibe descuento completo: 25% con tope $9.500 -> $38.000. */
     val gastoMaximo: Double? get() = tope?.takeIf { pct > 0 }?.let { it / (pct / 100.0) }
 
@@ -18,6 +25,8 @@ data class OwnPromo(
 
     companion object {
         fun sameDay(a: String, b: String): Boolean = normDay(a) == normDay(b)
+        fun normName(s: String): String = java.text.Normalizer.normalize(s.lowercase().trim(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
         private fun normDay(d: String): String {
             val n = java.text.Normalizer.normalize(d.lowercase().trim(), java.text.Normalizer.Form.NFD)
                 .replace(Regex("\\p{M}+"), "")

@@ -122,10 +122,10 @@ object AppModule {
         supermarketDao: SupermarketDao, manualPriceDao: ManualPriceDao,
         affinityProgramDao: AffinityProgramDao,
         shoppingListRepository: ShoppingListRepository,
-        discountCardRepository: DiscountCardRepository,
-        firestore: FirebaseFirestore
+        firestore: FirebaseFirestore,
+        @ApplicationContext context: Context
     ): ManualPriceComparatorRepository = ManualPriceComparatorRepositoryImpl(
         supermarketDao, manualPriceDao, affinityProgramDao,
-        shoppingListRepository, discountCardRepository, firestore
+        shoppingListRepository, { com.sharedshoppinglists.app.data.local.OwnPromosStore.load(context) }, firestore
     )
 }

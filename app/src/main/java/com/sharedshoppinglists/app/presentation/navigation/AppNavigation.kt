@@ -20,20 +20,13 @@ import com.sharedshoppinglists.app.presentation.auth.LoginScreen
 import com.sharedshoppinglists.app.presentation.auth.RegisterScreen
 import com.sharedshoppinglists.app.presentation.category.CategoryManagementScreen
 import com.sharedshoppinglists.app.presentation.category.CategoryViewModel
-import com.sharedshoppinglists.app.presentation.discountcard.DiscountCardsScreen
 import com.sharedshoppinglists.app.presentation.knownproducts.KnownProductViewModel
 import com.sharedshoppinglists.app.presentation.knownproducts.KnownProductsScreen
-import com.sharedshoppinglists.app.presentation.manualcomparator.AffinityProgramsScreen
 import com.sharedshoppinglists.app.presentation.manualcomparator.BarcodeScannerScreen
 import com.sharedshoppinglists.app.presentation.manualcomparator.ManualComparatorScreen
 import com.sharedshoppinglists.app.presentation.manualcomparator.ManualComparatorViewModel
 import com.sharedshoppinglists.app.presentation.manualcomparator.ManualPricesScreen
 import com.sharedshoppinglists.app.presentation.manualcomparator.MySupermarketsScreen
-import com.sharedshoppinglists.app.presentation.manualcomparator.MyBankPromosScreen
-import com.sharedshoppinglists.app.presentation.manualcomparator.PaymentMethodsScreen
-import com.sharedshoppinglists.app.presentation.manualcomparator.PaymentMethodsViewModel
-import com.sharedshoppinglists.app.presentation.manualcomparator.ListPrepScreen
-import com.sharedshoppinglists.app.presentation.manualcomparator.ListPrepViewModel
 import com.sharedshoppinglists.app.presentation.manualcomparator.PriceCatalogScreen
 import com.sharedshoppinglists.app.presentation.manualcomparator.PriceCatalogViewModel
 import com.sharedshoppinglists.app.presentation.search.GlobalSearchScreen
@@ -97,11 +90,9 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                     val list = vm.shoppingLists.value.find { it.id == listId }
                     navController.navigate(Screen.ListDetail.createRoute(listId, list?.name ?: "", list?.isShared ?: false))
                 },
-                onDiscountCardsClick = { navController.navigate(Screen.DiscountCards.route) },
                 onCategoryManagementClick = { navController.navigate(Screen.CategoryManagement.route) },
                 onKnownProductsClick = { navController.navigate(Screen.KnownProducts.route) },
                 onMySupermarketsClick = { navController.navigate(Screen.MySupermarkets.route) },
-                onAffinityProgramsClick = { navController.navigate(Screen.AffinityPrograms.route) },
                 onBarcodeScannerClick = { navController.navigate(Screen.BarcodeScanner.route) },
                 onMyBankPromosClick = { navController.navigate(Screen.MyBankPromos.route) },
                 onLogout = { logout() })
@@ -129,16 +120,11 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                     context.startActivity(android.content.Intent.createChooser(sendIntent, "Compartir lista"))
                 },
                 onManualComparator = { navController.navigate(Screen.ManualComparator.createRoute(it)) },
-                onOptimize = { navController.navigate(Screen.ListPrep.createRoute(it)) },
                 onTour = { navController.navigate(Screen.Tour.createRoute(it)) },
                 onShoppingMode = { navController.navigate(Screen.ShoppingMode.createRoute(it, entry.arguments?.getString("listName") ?: "")) })
         }
 
-        // Discount cards, categories, known products
-        composable(Screen.DiscountCards.route) {
-            val vm: com.sharedshoppinglists.app.presentation.discountcard.DiscountCardViewModel = hiltViewModel()
-            DiscountCardsScreen(viewModel = vm, onBack = { navController.popBackStack() })
-        }
+        // Categories, known products
         composable(Screen.CategoryManagement.route) {
             val vm: CategoryViewModel = hiltViewModel()
             CategoryManagementScreen(viewModel = vm, onBack = { navController.popBackStack() })
@@ -163,10 +149,6 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                 supermarketId = entry.arguments?.getString("supermarketId") ?: "",
                 supermarketName = entry.arguments?.getString("supermarketName") ?: "",
                 onBack = { navController.popBackStack() })
-        }
-        composable(Screen.AffinityPrograms.route) {
-            val vm: ManualComparatorViewModel = hiltViewModel()
-            AffinityProgramsScreen(viewModel = vm, onBack = { navController.popBackStack() })
         }
         composable(route = Screen.ManualComparator.route, arguments = listOf(
             navArgument("listId") { type = NavType.StringType }
@@ -195,12 +177,8 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
                 onBack = { navController.popBackStack() })
         }
         composable(Screen.MyBankPromos.route) {
-            val vm: PriceCatalogViewModel = hiltViewModel()
-            MyBankPromosScreen(viewModel = vm, onBack = { navController.popBackStack() })
-        }
-        composable(Screen.PaymentMethods.route) {
-            val vm: PaymentMethodsViewModel = hiltViewModel()
-            PaymentMethodsScreen(viewModel = vm, onBack = { navController.popBackStack() })
+            val vm: com.sharedshoppinglists.app.presentation.promos.MyPromosViewModel = hiltViewModel()
+            com.sharedshoppinglists.app.presentation.promos.MyPromosScreen(viewModel = vm, onBack = { navController.popBackStack() })
         }
         composable(Screen.GlobalSearch.route) {
             GlobalSearchScreen(
@@ -214,7 +192,7 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
             SettingsScreen(
                 onBack = { navController.popBackStack() },
                 onThemeClick = { navController.navigate(Screen.Appearance.route) },
-                onPaymentMethodsClick = { navController.navigate(Screen.PaymentMethods.route) },
+                onPaymentMethodsClick = { navController.navigate(Screen.MyBankPromos.route) },
                 onExportClick = { navController.navigate(Screen.Export.route) },
                 onChainSelectionClick = { navController.navigate(Screen.ChainSelection.route) },
                 onPriceAlertsClick = { navController.navigate(Screen.PriceAlerts.route) },
@@ -237,19 +215,13 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
             val vm: com.sharedshoppinglists.app.presentation.shoppinglist.ShoppingListViewModel = hiltViewModel()
             ShoppingModeScreen(viewModel = vm, listId = entry.arguments?.getString("listId") ?: "", listName = entry.arguments?.getString("listName") ?: "", onBack = { navController.popBackStack() })
         }
-        composable(route = Screen.ListPrep.route, arguments = listOf(
-            navArgument("listId") { type = NavType.StringType }
-        )) { entry ->
-            val vm: ListPrepViewModel = hiltViewModel()
-            ListPrepScreen(viewModel = vm, listId = entry.arguments?.getString("listId") ?: "",
-                onBack = { navController.popBackStack() })
-        }
         composable(route = Screen.Tour.route, arguments = listOf(
             navArgument("listId") { type = NavType.StringType }
         )) { entry ->
             val vm: com.sharedshoppinglists.app.presentation.tour.TourViewModel = hiltViewModel()
             com.sharedshoppinglists.app.presentation.tour.TourScreen(viewModel = vm,
-                listId = entry.arguments?.getString("listId") ?: "", onBack = { navController.popBackStack() })
+                listId = entry.arguments?.getString("listId") ?: "", onBack = { navController.popBackStack() },
+                onOpenPromos = { navController.navigate(Screen.MyBankPromos.route) })
         }
     }
 }

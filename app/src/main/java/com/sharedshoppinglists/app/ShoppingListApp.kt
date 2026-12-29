@@ -12,6 +12,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
@@ -20,6 +21,12 @@ class ShoppingListApp : Application() {
 
     @Inject
     lateinit var offlineSyncManager: OfflineSyncManager
+
+    @Inject
+    lateinit var database: com.sharedshoppinglists.app.data.local.AppDatabase
+
+    @Inject
+    lateinit var catalogClient: com.sharedshoppinglists.app.data.remote.SepaCatalogClient
 
     override fun onCreate() {
         super.onCreate()
@@ -30,6 +37,13 @@ class ShoppingListApp : Application() {
         // Periodic background sync via WorkManager
         schedulePeriodicSync()
         com.sharedshoppinglists.app.data.alerts.PriceAlertWorker.schedule(this)
+        // Tarjetas / Afinidad / Medios de pago -> Mis bancos y promos (una sola vez)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching {
+                com.sharedshoppinglists.app.data.local.PromoMigration.run(this@ShoppingListApp, database, catalogClient,
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid)
+            }
+        }
     }
 
     private fun schedulePeriodicSync() {

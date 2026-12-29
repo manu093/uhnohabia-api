@@ -179,7 +179,7 @@ private fun ComparisonResultCard(index: Int, result: ComparisonResult, isBest: B
 
             PriceRow("Subtotal", result.subtotal)
             if (result.cardDiscount > 0) {
-                PriceRow("Dto. tarjeta (${result.appliedCardName ?: ""})", -result.cardDiscount, isDiscount = true)
+                PriceRow("Promo ${result.appliedCardName ?: ""}", -result.cardDiscount, isDiscount = true)
             }
             if (result.affinityDiscount > 0) {
                 PriceRow("Dto. afinidad (${result.appliedAffinityName ?: ""})", -result.affinityDiscount, isDiscount = true)
@@ -243,7 +243,7 @@ private fun shareResults(context: android.content.Context, results: List<Compari
             appendLine("$medal ${r.supermarket.name}")
             if (r.supermarket.address.isNotBlank()) appendLine("   📍 ${r.supermarket.address}")
             appendLine("   Subtotal: ${money(r.subtotal, 2)}")
-            if (r.cardDiscount > 0) appendLine("   Dto. tarjeta (${r.appliedCardName}): -${money(r.cardDiscount, 2)}")
+            if (r.cardDiscount > 0) appendLine("   Promo ${r.appliedCardName}: -${money(r.cardDiscount, 2)}")
             if (r.affinityDiscount > 0) appendLine("   Dto. afinidad (${r.appliedAffinityName}): -${money(r.affinityDiscount, 2)}")
             appendLine("   💰 TOTAL: ${money(r.total, 2)}")
             if (r.missingProducts.isNotEmpty()) appendLine("   ⚠️ Sin precio: ${r.missingProducts.joinToString(", ")}")
