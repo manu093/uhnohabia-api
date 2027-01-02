@@ -231,6 +231,42 @@ def armar(get: Getter, lat: float, lng: float, productos: list[dict], radio_km: 
             full = f"{s.get('comercioId')}-{s.get('banderaId')}-{s.get('id')}"
             precio.setdefault(pid, {})[full] = v
 
+    return totales(sucs, elegidos, precio, len(productos), radio_km)
+
+
+# --- Pasos sueltos: el telefono consulta SEPA (Precios Claros bloquea las IP de servidores como Koyeb)
+# --- y el servidor solo elige envases y arma los totales.
+
+def elegir(productos: list[dict], resultados: dict) -> dict:
+    """Para cada producto de la lista, los envases a consultar y el tamaño habitual.
+    resultados: {key: [filas de /productos de SEPA]}."""
+    out = {}
+    for p in productos:
+        key = str(p.get("key", ""))
+        cands, comun = candidatos(p.get("nombre") or "", resultados.get(key) or [])
+        out[key] = {"candidatos": [{"id": c["id"], "nombre": c.get("nombre", ""), "marca": c.get("marca", "")}
+                                   for c in cands],
+                    "comun": list(comun) if comun else None}
+    return out
+
+
+def filtrar_sucursales(raw: list[dict], lat: float, lng: float, radio_km: float) -> list[dict]:
+    """Igual que sucursales_cercanas pero con las paginas ya traidas por el telefono."""
+    return sucursales_cercanas(lambda path, params: {"sucursales": raw if params.get("offset", 0) == 0 else []},
+                               lat, lng, radio_km)
+
+
+def totales_desde(sucs: list[dict], productos: list[dict], elegidos: dict, precio: dict, radio_km: float) -> dict:
+    """elegidos como los devuelve elegir(); precio: {id producto: {id sucursal completo: precio}}."""
+    pares = []
+    for p in productos:
+        e = elegidos.get(str(p.get("key", ""))) or {}
+        comun = e.get("comun")
+        pares.append((p, (e.get("candidatos") or [], tuple(comun) if comun else None)))
+    return totales(sucs, pares, precio, len(productos), radio_km)
+
+
+def totales(sucs: list[dict], elegidos: list, precio: dict, total_productos: int, radio_km: float) -> dict:
     res = {s["id"]: {**s, "total": 0.0, "productos": []} for s in sucs}
     faltantes = []
     for p, (cands, comun_t) in elegidos:
@@ -280,4 +316,4 @@ def armar(get: Getter, lat: float, lng: float, productos: list[dict], radio_km: 
         out.append(r)
     # Primero las que tienen mas productos de la lista; entre esas, la mas barata.
     out.sort(key=lambda r: (-r["encontrados"], r["total"], r["distanciaKm"]))
-    return {"sucursales": out, "faltantes": faltantes, "totalProductos": len(productos), "radioKm": radio_km}
+    return {"sucursales": out, "faltantes": faltantes, "totalProductos": total_productos, "radioKm": radio_km}

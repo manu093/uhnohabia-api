@@ -100,3 +100,31 @@ def test_sepa_caido_no_es_sin_sucursales(monkeypatch):
     cerca._cache.clear()
     r = c.post("/catalog/cerca", json={"lat": -34.6, "lng": -58.4, "productos": [{"nombre": "leche"}]})
     assert r.status_code == 502 and "Precios Claros" in r.json()["detail"]
+
+
+def test_pasos_sueltos_dan_lo_mismo_que_armar():
+    """El telefono trae los datos de SEPA y el servidor elige y suma: mismo resultado que armar()."""
+    cerca._cache.clear()
+    productos = [{"key": "a", "nombre": "leche", "cantidad": 2}, {"key": "b", "nombre": "yerba"}]
+    directo = cerca.armar(fake_get, -34.6, -58.4, productos)
+    sucs = cerca.filtrar_sucursales(SUCS, -34.6, -58.4, 5)
+    assert [s["id"] for s in sucs] == ["15-1-1", "15-1-2", "9-3-5"]
+    elegidos = cerca.elegir(productos, {"a": PRODS["leche"], "b": []})
+    assert elegidos["b"]["candidatos"] == [] and elegidos["a"]["comun"] == [1000.0, "ml"]
+    precio = {pid: {f"{c}-{b}-{i}": v for (c, b, i), v in m.items()} for pid, m in PRECIOS.items()}
+    assert cerca.totales_desde(sucs, productos, elegidos, precio, 5.0) == directo
+
+
+def test_endpoints_de_pasos():
+    import main
+    c = TestClient(main.app)
+    r = c.post("/catalog/cerca/elegir", json={"productos": [{"key": 1, "nombre": "leche"}],
+                                              "resultados": {"1": PRODS["leche"]}})
+    assert r.status_code == 200
+    elegidos = r.json()["elegidos"]
+    assert [x["id"] for x in elegidos["1"]["candidatos"]][:2] == ["L2", "L1"]
+    r = c.post("/catalog/cerca/totales", json={"lat": -34.6, "lng": -58.4, "sucursales": SUCS,
+               "productos": [{"key": "1", "nombre": "leche"}], "elegidos": elegidos,
+               "precios": {"L1": {"9-3-5": 2000}, "L2": {"15-1-1": 1800}}})
+    assert r.status_code == 200
+    assert [(s["id"], s["total"]) for s in r.json()["sucursales"]] == [("15-1-1", 1800.0), ("9-3-5", 2000.0)]

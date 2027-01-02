@@ -515,6 +515,47 @@ def catalog_cerca(body: dict):
         raise HTTPException(502, "Precios Claros no está respondiendo. Probá de nuevo en un rato.")
 
 
+def _cerca_productos(body: dict) -> list[dict]:
+    from api import cerca
+    productos = [p for p in (body.get("productos") or []) if (p.get("nombre") or "").strip()]
+    if not productos:
+        raise HTTPException(400, "La lista está vacía")
+    if len(productos) > cerca.MAX_PRODUCTOS:
+        raise HTTPException(400, f"La lista es demasiado larga (máximo {cerca.MAX_PRODUCTOS} productos)")
+    for i, p in enumerate(productos):
+        p.setdefault("key", str(i))
+        p["key"] = str(p["key"])
+    return productos
+
+
+@router.post("/catalog/cerca/elegir")
+def catalog_cerca_elegir(body: dict):
+    """Paso 1 cuando el telefono consulta SEPA: elige los envases a consultar de cada producto.
+    Body: productos [{key, nombre}], resultados {key: [filas de /productos de SEPA]}."""
+    from api import cerca
+    productos = _cerca_productos(body)
+    resultados = body.get("resultados") or {}
+    if not isinstance(resultados, dict):
+        raise HTTPException(400, "Formato inválido")
+    return {"elegidos": cerca.elegir(productos, resultados)}
+
+
+@router.post("/catalog/cerca/totales")
+def catalog_cerca_totales(body: dict):
+    """Paso 2: total de la lista en cada sucursal. Body: lat, lng, radio_km, sucursales (crudas de SEPA),
+    productos [{key, nombre, cantidad, unidad}], elegidos (del paso 1), precios {id producto: {id sucursal: precio}}."""
+    from api import cerca
+    productos = _cerca_productos(body)
+    try:
+        lat, lng = float(body.get("lat")), float(body.get("lng"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Falta la ubicación")
+    radio = min(15.0, max(1.0, float(body.get("radio_km") or 5.0)))
+    sucs = cerca.filtrar_sucursales(body.get("sucursales") or [], lat, lng, radio)
+    precios = {str(k): {str(s): float(v) for s, v in (m or {}).items()} for k, m in (body.get("precios") or {}).items()}
+    return cerca.totales_desde(sucs, productos, body.get("elegidos") or {}, precios, radio)
+
+
 @router.post("/catalog/tour")
 def catalog_tour(body: dict):
     """Reparte la lista entre varios supers para aprovechar los topes de descuento.
