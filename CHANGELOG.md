@@ -1,5 +1,9 @@
 # Changelog - Uh No Habia
 
+## Sin publicar
+- Nuevas cadenas de AMBA en el catálogo: Vea y Josimar (tiendas VTEX, en el scraper, el verificador y la
+  búsqueda en tiempo real). La app las lista sola desde el servidor.
+
 ## v1.12.1
 - Aviso de precios viejos por cadena: `/catalog/status` devuelve `cadenas` (horas desde la última actualización
   de cada una). Si una cadena pasa 36 h sin actualizarse, inicio, Precios y Tour lo avisan en rojo y su tarjeta

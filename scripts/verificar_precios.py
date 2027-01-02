@@ -22,6 +22,8 @@ VTEX = {
     "Disco": "https://www.disco.com.ar",
     "Carrefour": "https://www.carrefour.com.ar",
     "Changomas": "https://www.masonline.com.ar",
+    "Vea": "https://www.vea.com.ar",
+    "Josimar": "https://www.josimar.com.ar",
 }
 COTO = "https://www.coto.com.ar/sitios/cdigi/browse"
 TERMINOS = ["leche", "yerba", "aceite", "arroz", "fideos", "azucar", "cafe", "galletitas",

@@ -39,7 +39,7 @@ fun ChainSelectionScreen(onBack: () -> Unit) {
                 val arr = org.json.JSONArray(json)
                 allChains = (0 until arr.length()).map { arr.getString(it) }.sorted()
             } catch (_: Exception) {
-                allChains = listOf("Carrefour", "Changomas", "Coto", "DIA", "Diarco", "Disco", "Jumbo", "Makro", "Maxiconsumo", "Vea", "Vital")
+                allChains = listOf("Carrefour", "Changomas", "Coto", "DIA", "Disco", "Josimar", "Jumbo", "Vea")
             }
             loading = false
         }

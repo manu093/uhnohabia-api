@@ -1,5 +1,5 @@
 """Full catalog scraper: fetches ALL products by walking category trees.
-Works with VTEX stores (DIA, Jumbo, Disco, Carrefour, Changomas) and Coto (Endeca).
+Works with VTEX stores (DIA, Jumbo, Disco, Carrefour, Changomas, Vea, Josimar) and Coto (Endeca).
 Designed to run on Docker (local server) daily at 6AM.
 
 Strategy:
@@ -28,7 +28,12 @@ VTEX_STORES = {
     "Disco": "https://www.disco.com.ar",
     "Carrefour": "https://www.carrefour.com.ar",
     "Changomas": "https://www.masonline.com.ar",
+    "Vea": "https://www.vea.com.ar",
+    "Josimar": "https://www.josimar.com.ar",
 }
+
+# Cadenas de Cencosud: a veces devuelven precio por gramo/ml en vez de por unidad.
+CENCOSUD = ("Jumbo", "Disco", "Vea")
 
 # Categories to skip (non-food, electronics, clothing, etc.)
 SKIP_KEYWORDS = [
@@ -127,7 +132,7 @@ def parse_vtex_product(p, cadena):
         return None
     # Jumbo/Disco sometimes return price per gram/ml instead of per unit
     # Use higher minimum for these chains
-    if cadena in ("Jumbo", "Disco") and price < 1000:
+    if cadena in CENCOSUD and price < 1000:
         return None
     if lprice > price * 3:
         lprice = price
@@ -394,8 +399,8 @@ def cleanup_db(ok_chains=()):
     cr.execute("DELETE FROM vtex_productos WHERE precio < 100")
     log.info(f"  Removed {cr.rowcount} products with price < $100")
     # Remove Jumbo/Disco products with suspiciously low prices (price-per-unit artifacts)
-    cr.execute("DELETE FROM vtex_productos WHERE cadena IN ('Jumbo','Disco') AND precio < 1000")
-    log.info(f"  Removed {cr.rowcount} Jumbo/Disco products with price < $500")
+    cr.execute("DELETE FROM vtex_productos WHERE cadena = ANY(%s) AND precio < 1000", (list(CENCOSUD),))
+    log.info(f"  Removed {cr.rowcount} Jumbo/Disco/Vea products with price < $1000")
     # Remove Carrefour discontinued products (low price + likely no stock)
     cr.execute("DELETE FROM vtex_productos WHERE cadena='Carrefour' AND precio < 500 AND nombre_lower NOT LIKE '%x kg%'")
     log.info(f"  Removed {cr.rowcount} Carrefour products with price < $500")

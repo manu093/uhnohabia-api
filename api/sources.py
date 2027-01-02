@@ -17,10 +17,11 @@ VTEX_SCRAPE_STORES = {
 }
 
 # Tiendas VTEX consultadas en tiempo real cuando la DB tiene pocos resultados
-VTEX_REALTIME_STORES = {**VTEX_SCRAPE_STORES, "Changomas": "https://www.masonline.com.ar"}
+VTEX_REALTIME_STORES = {**VTEX_SCRAPE_STORES, "Changomas": "https://www.masonline.com.ar",
+                        "Vea": "https://www.vea.com.ar", "Josimar": "https://www.josimar.com.ar"}
 
 # Precio minimo valido por cadena (Jumbo/Disco a veces devuelven precio por unidad de medida)
-_MIN_PRICE = {"Jumbo": 1000, "Disco": 1000}
+_MIN_PRICE = {"Jumbo": 1000, "Disco": 1000, "Vea": 1000}
 DEFAULT_MIN_PRICE = 100
 
 
