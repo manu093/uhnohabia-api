@@ -180,8 +180,13 @@ def catalog_status():
         row = cur.fetchone()
         cur.execute("SELECT COUNT(*), COUNT(DISTINCT cadena) FROM vtex_productos")
         tp, nc = cur.fetchone()
+        # Antiguedad por cadena: si la web de una cadena falla, el scraper conserva sus precios viejos
+        # y la corrida global no lo refleja.
+        cur.execute("SELECT cadena, EXTRACT(EPOCH FROM (NOW() - MAX(updated_at))) / 3600 "
+                    "FROM vtex_productos GROUP BY cadena")
+        cadenas = {c: round(float(h), 1) for c, h in cur.fetchall() if h is not None}
     out = {"lastRun": str(row[0]) if row else "", "totalProducts": tp, "totalCadenas": nc,
-           "scraperRunning": scraper.is_running()}
+           "scraperRunning": scraper.is_running(), "cadenas": cadenas}
     if row and row[1] is not None:
         # Calculado en la base para no depender de la zona horaria del telefono.
         out["edadHoras"] = round(float(row[1]), 1)

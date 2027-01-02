@@ -257,6 +257,10 @@ private fun StoreCard(s: TourSuper, state: TourUiState, onExclude: () -> Unit, o
                     Text(s.cadena, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("${s.productos.size} productos", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    com.sharedshoppinglists.app.presentation.common.CatalogFreshness.forChain(state.catalogStatus, s.cadena)?.let { aviso ->
+                        Text("⚠ $aviso", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold)
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text("≈ ${money(s.total)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

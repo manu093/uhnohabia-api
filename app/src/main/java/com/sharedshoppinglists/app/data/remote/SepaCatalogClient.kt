@@ -30,7 +30,9 @@ data class CatalogStatus(
     val totalProducts: Int,
     val totalCadenas: Int,
     /** Horas desde la ultima actualizacion del catalogo (calculado en el servidor). */
-    val edadHoras: Double? = null
+    val edadHoras: Double? = null,
+    /** Horas desde la ultima actualizacion de cada cadena (puede quedar vieja si su web falla). */
+    val edadPorCadena: Map<String, Double> = emptyMap()
 )
 
 data class PricePoint(val fecha: String, val precio: Double)
@@ -179,7 +181,8 @@ class SepaCatalogClientImpl @Inject constructor(
         val body = get("$baseUrl/catalog/status") ?: return@withContext null
         val o = JSONObject(body)
         CatalogStatus(o.str("lastRun"), o.optInt("totalProducts", 0), o.optInt("totalCadenas", 0),
-            if (o.has("edadHoras") && !o.isNull("edadHoras")) o.getDouble("edadHoras") else null)
+            if (o.has("edadHoras") && !o.isNull("edadHoras")) o.getDouble("edadHoras") else null,
+            o.optJSONObject("cadenas")?.let { c -> c.keys().asSequence().associateWith { c.getDouble(it) } } ?: emptyMap())
     }
 
     override suspend fun getMediosPago(): List<com.sharedshoppinglists.app.domain.model.MedioPago> = withContext(Dispatchers.IO) {

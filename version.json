@@ -1,6 +1,6 @@
 {
-  "versionCode": 38,
-  "versionName": "1.12.0",
-  "releaseNotes": "Precios del Tour mas reales: elige el envase de tamaño normal (leche de 1 litro, no el sachet chico), busca sin importar tildes y ya no confunde aceite con aceite para motores. Nueva opcion Eliminar cuenta en Ajustes. Los productos frecuentes se ordenan solos en su categoria y el widget anda mejor en Android 12 o mas nuevo.",
+  "versionCode": 39,
+  "versionName": "1.12.1",
+  "releaseNotes": "Si la web de un supermercado no se pudo actualizar (como Coto durante la pausa de Año Nuevo), el Tour y la pantalla de inicio avisan en rojo que sus precios son de hace días, para que no compares contra precios viejos.",
   "forceUpdate": false
 }

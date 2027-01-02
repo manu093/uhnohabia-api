@@ -1,5 +1,12 @@
 # Changelog - Uh No Habia
 
+## v1.12.1
+- Aviso de precios viejos por cadena: `/catalog/status` devuelve `cadenas` (horas desde la última actualización
+  de cada una). Si una cadena pasa 36 h sin actualizarse, inicio, Precios y Tour lo avisan en rojo y su tarjeta
+  del Tour dice "Precios de hace X días: su web no se pudo actualizar".
+- Scraper: saltea una cadena tras 3 búsquedas seguidas fallidas (antes esperaba ~75 min de timeouts) y la
+  corrida solo falla (email de GitHub) si una cadena lleva más de 48 h sin precios nuevos.
+
 ## v1.12.0
 - Búsqueda de productos (Tour y backend): elige el tamaño habitual más barato por litro/kilo (leche de 1 L,
   no el sachet de 200 ml); sin importar tildes; palabra entera primero; descarta variantes y cosas que no son
