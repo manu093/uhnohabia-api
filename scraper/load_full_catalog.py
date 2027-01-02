@@ -270,8 +270,12 @@ def scrape_coto():
 
     all_seen = set()
     total = 0
+    consecutive_fails = 0
 
     for term in SEARCH_TERMS:
+        if consecutive_fails >= MAX_CONSECUTIVE_FAILS:
+            log.error(f"  Coto no responde ({consecutive_fails} busquedas seguidas fallaron): se saltea")
+            break
         page = 0
         max_pages = 40  # 40 pages * 24 = 960 products per term
         while page < max_pages:
@@ -284,7 +288,11 @@ def scrape_coto():
                     "format": "json", "pushSite": "CotoDigital"
                 }, headers=HEADERS, timeout=15)
                 if r.status_code != 200:
+                    if page == 0:
+                        consecutive_fails += 1
+                        log.warning(f"Coto/{term}: HTTP {r.status_code}")
                     break
+                consecutive_fails = 0
                 all_attrs = _find_all_attrs(r.json())
                 if not all_attrs:
                     break
@@ -327,6 +335,8 @@ def scrape_coto():
                 time.sleep(RATE_LIMIT)
             except Exception as e:
                 log.warning(f"Error Coto/{term} page {page}: {e}")
+                if page == 0:
+                    consecutive_fails += 1
                 break
         time.sleep(RATE_LIMIT)
         if total > 0 and total % 500 < 50:
@@ -361,6 +371,13 @@ def _find_all_attrs(obj, depth=0):
             results.extend(_find_all_attrs(item, depth + 1))
     return results
 
+
+# Tras tantas busquedas seguidas fallidas se asume que la web esta caida y se saltea la cadena
+# (antes esperaba ~75 minutos de timeouts).
+MAX_CONSECUTIVE_FAILS = 3
+# Una cadena que falla solo hace fallar la corrida (y manda el email de GitHub) si su catalogo
+# ya tiene mas de este tiempo sin actualizarse; un corte corto queda como advertencia.
+STALE_ALERT_HOURS = 48
 
 # Minimo de productos guardados en la corrida para considerar que una cadena se scrapeo bien.
 MIN_OK_PER_CHAIN = 300
@@ -401,6 +418,19 @@ def cleanup_db(ok_chains=()):
     for cadena, cnt in breakdown:
         log.info(f"    {cadena}: {cnt}")
     return total
+
+
+def stale_chains(chains):
+    """Cadenas cuyo producto mas reciente tiene mas de STALE_ALERT_HOURS horas (o que no tienen)."""
+    if not chains:
+        return []
+    cn = pg(); cr = cn.cursor()
+    cr.execute("SELECT cadena, MAX(updated_at) > NOW() - make_interval(hours => %s) "
+               "FROM vtex_productos WHERE cadena = ANY(%s) GROUP BY cadena",
+               (STALE_ALERT_HOURS, list(chains)))
+    fresh = {c for c, ok in cr.fetchall() if ok}
+    cr.close(); cn.close()
+    return sorted(set(chains) - fresh)
 
 
 def main():
@@ -449,9 +479,15 @@ def main():
     except Exception as e:
         log.warning(f"No se pudo guardar scraper_runs: {e}")
 
-    # Falla visible (p. ej. en GitHub Actions) si alguna cadena no se pudo scrapear.
+    # Falla visible (email de GitHub Actions) solo si una cadena lleva mucho sin actualizarse;
+    # un corte corto (p. ej. Coto pausa la venta online en feriados) queda como advertencia.
     if failed:
-        sys.exit(2)
+        stale = stale_chains(failed)
+        for c in sorted(set(failed) - set(stale)):
+            print(f"::warning::{c} no se pudo scrapear; se usan sus precios de hace menos de {STALE_ALERT_HOURS} h")
+        if stale:
+            print(f"::error::Sin precios nuevos hace mas de {STALE_ALERT_HOURS} h: {', '.join(stale)}")
+            sys.exit(2)
 
 
 if __name__ == "__main__":
