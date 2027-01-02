@@ -1,5 +1,6 @@
 package com.sharedshoppinglists.app.data.repository
 
+import androidx.core.content.edit
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
@@ -27,6 +28,7 @@ class FirebaseAuthRepository @Inject constructor(
             val result = firebaseAuth.createUserWithEmailAndPassword(email, password).await()
             val firebaseUser = result.user
                 ?: return Result.failure(Exception(GENERIC_AUTH_ERROR))
+            forgetOtherUser(firebaseUser.uid)
             Result.success(firebaseUser.toDomainUser(AuthProvider.EMAIL))
         } catch (e: FirebaseAuthException) {
             val msg = when (e.errorCode) {
@@ -49,6 +51,7 @@ class FirebaseAuthRepository @Inject constructor(
             val result = firebaseAuth.signInWithEmailAndPassword(email, password).await()
             val firebaseUser = result.user
                 ?: return Result.failure(Exception(GENERIC_AUTH_ERROR))
+            forgetOtherUser(firebaseUser.uid)
             Result.success(firebaseUser.toDomainUser(AuthProvider.EMAIL))
         } catch (e: FirebaseAuthException) {
             val msg = when (e.errorCode) {
@@ -74,12 +77,34 @@ class FirebaseAuthRepository @Inject constructor(
             val result = firebaseAuth.signInWithCredential(credential).await()
             val firebaseUser = result.user
                 ?: return Result.failure(Exception(GENERIC_AUTH_ERROR))
+            forgetOtherUser(firebaseUser.uid)
             Result.success(firebaseUser.toDomainUser(AuthProvider.GOOGLE))
         } catch (e: FirebaseAuthException) {
             Result.failure(Exception(GENERIC_AUTH_ERROR))
         } catch (e: Exception) {
             Result.failure(Exception(GENERIC_AUTH_ERROR))
         }
+    }
+
+    /**
+     * Si la sesion anterior se corto sola (cuenta borrada o deshabilitada desde el servidor), el cierre de
+     * sesion no llego a limpiar nada: al entrar otro usuario se borran las listas locales, los cambios
+     * pendientes de sincronizar y las preferencias de la cuenta anterior.
+     */
+    private suspend fun forgetOtherUser(uid: String) {
+        val prefs = context.getSharedPreferences(SESSION_PREFS, android.content.Context.MODE_PRIVATE)
+        val last = prefs.getString(KEY_LAST_UID, null)
+        if (last != null && last != uid) {
+            withContext(Dispatchers.IO) { appDatabase.clearAllTables() }
+            clearUserPrefs(context)
+        }
+        prefs.edit { putString(KEY_LAST_UID, uid) }
+    }
+
+    /** Quien usaba la app antes de esta version queda registrado al abrirla, sin volver a iniciar sesion. */
+    private fun rememberUid(uid: String) {
+        val prefs = context.getSharedPreferences(SESSION_PREFS, android.content.Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_LAST_UID, null) == null) prefs.edit { putString(KEY_LAST_UID, uid) }
     }
 
     override suspend fun logout() {
@@ -100,6 +125,7 @@ class FirebaseAuthRepository @Inject constructor(
 
     override fun getCurrentUser(): Flow<User?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { auth ->
+            auth.currentUser?.let { rememberUid(it.uid) }
             trySend(auth.currentUser?.toDomainUser())
         }
         firebaseAuth.addAuthStateListener(listener)
@@ -125,4 +151,14 @@ class FirebaseAuthRepository @Inject constructor(
         internal const val NETWORK_ERROR = "No hay conexión a internet. Revisala e intentá de nuevo."
         internal const val GENERIC_AUTH_ERROR = "No se pudo completar. Revisá los datos y probá de nuevo."
     }
+}
+
+private const val SESSION_PREFS = "session"
+private const val KEY_LAST_UID = "last_uid"
+
+/** Preferencias que son de la cuenta (no del telefono): se borran al eliminar la cuenta o al cambiar de usuario. */
+private val USER_PREFS = listOf("own_promos", "bank_promos", "payment_methods", "promo_migration", "chain_prefs")
+
+fun clearUserPrefs(context: android.content.Context) {
+    USER_PREFS.forEach { context.getSharedPreferences(it, android.content.Context.MODE_PRIVATE).edit { clear() } }
 }

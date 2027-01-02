@@ -1,6 +1,6 @@
 {
-  "versionCode": 39,
-  "versionName": "1.12.1",
-  "releaseNotes": "Si la web de un supermercado no se pudo actualizar (como Coto durante la pausa de Año Nuevo), el Tour y la pantalla de inicio avisan en rojo que sus precios son de hace días, para que no compares contra precios viejos.",
+  "versionCode": 40,
+  "versionName": "1.13.0",
+  "releaseNotes": "Nuevo: Cerca tuyo. Desde el Tour, compará tu lista con los precios de góndola de las sucursales de tu barrio (DIA, Jumbo, Disco, Vea, Changomas) y abrí cómo llegar. Además se suman Vea y Josimar al catálogo, y se avisa cuando los precios de una cadena quedaron viejos.",
   "forceUpdate": false
 }

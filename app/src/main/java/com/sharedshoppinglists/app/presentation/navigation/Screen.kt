@@ -35,4 +35,7 @@ sealed class Screen(val route: String) {
     data object Tour : Screen("tour/{listId}") {
         fun createRoute(listId: String): String = "tour/$listId"
     }
+    data object Nearby : Screen("cerca/{listId}") {
+        fun createRoute(listId: String): String = "cerca/$listId"
+    }
 }

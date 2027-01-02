@@ -39,8 +39,7 @@ class AuthViewModel @Inject constructor(
             runCatching { shareApi.deleteAccount() }
                 .onFailure { onError(it.message ?: "No se pudo borrar la cuenta.") }
                 .onSuccess {
-                    listOf("own_promos", "bank_promos", "payment_methods", "promo_migration", "chain_prefs")
-                        .forEach { context.getSharedPreferences(it, android.content.Context.MODE_PRIVATE).edit().clear().apply() }
+                    com.sharedshoppinglists.app.data.repository.clearUserPrefs(context)
                     runCatching { authRepository.logout() }
                     onDone()
                 }

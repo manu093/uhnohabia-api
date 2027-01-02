@@ -80,7 +80,8 @@ private fun qtyText(q: Double): String = qty(q)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit, onOpenPromos: () -> Unit = {}) {
+fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit, onOpenPromos: () -> Unit = {},
+               onOpenNearby: (String) -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(listId) { viewModel.load(listId) }
     var itemSheet by remember { mutableStateOf<String?>(null) }
@@ -110,6 +111,10 @@ fun TourScreen(viewModel: TourViewModel, listId: String, onBack: () -> Unit, onO
         ) {
             if (state.catalogStatus?.edadHoras != null) {
                 item { com.sharedshoppinglists.app.presentation.common.CatalogFreshnessLabel(state.catalogStatus) }
+            }
+            item {
+                HintCard("📍 Precios de góndola cerca tuyo: compará tu lista en las sucursales de tu barrio " +
+                    "(DIA, Jumbo, Disco, Vea, Changomas…).", onClick = { onOpenNearby(listId) })
             }
             item { Controls(state, viewModel) }
             item { BestDayCard(state, viewModel) }

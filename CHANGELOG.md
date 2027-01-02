@@ -1,6 +1,20 @@
 # Changelog - Uh No Habia
 
-## Sin publicar
+## v1.13.0
+- "Cerca tuyo" (desde el Tour): precios de góndola de la lista en las sucursales cercanas, con datos de
+  SEPA / Precios Claros. Pide la ubicación en el momento (no se guarda; se redondea a ~100 m antes de
+  consultar). Radio de 2, 5 o 10 km, hasta 3 sucursales por cadena, total por sucursal con cuántos productos
+  tiene, detalle y "Cómo llegar". Coto y Carrefour no informan a SEPA.
+- Precios Claros bloquea las IP de Koyeb (403 de CloudFront), así que el teléfono consulta SEPA directo
+  (sucursales, búsquedas y precios por sucursal) y el backend solo elige envases y suma:
+  `POST /catalog/cerca/elegir` y `POST /catalog/cerca/totales` (`api/cerca.py`). Misma elección de envase que
+  el Tour (tamaño habitual según cuántas sucursales lo venden, sin variantes que no se pidieron) y, si una
+  sucursal no tiene ese tamaño, cuenta el equivalente. La ubicación no pasa por el servidor.
+  `POST /catalog/cerca` (todo en el servidor) queda para cuando SEPA responda desde ahí; si no, da 502.
+- La ubicación se pide a todos los proveedores a la vez (fused, red y GPS) y gana el primero.
+- Arreglo: si la sesión se cortaba sola (cuenta borrada o deshabilitada desde el servidor) y entraba otro
+  usuario, veía las listas locales del anterior. Ahora, al entrar un usuario distinto se borran los datos
+  locales, los cambios pendientes de sincronizar y las preferencias de la cuenta anterior.
 - Nuevas cadenas de AMBA en el catálogo: Vea y Josimar (tiendas VTEX, en el scraper, el verificador y la
   búsqueda en tiempo real). La app las lista sola desde el servidor.
 

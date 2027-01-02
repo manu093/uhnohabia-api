@@ -226,7 +226,15 @@ fun AppNavigation(navController: NavHostController, startDestination: String, pe
             val vm: com.sharedshoppinglists.app.presentation.tour.TourViewModel = hiltViewModel()
             com.sharedshoppinglists.app.presentation.tour.TourScreen(viewModel = vm,
                 listId = entry.arguments?.getString("listId") ?: "", onBack = { navController.popBackStack() },
-                onOpenPromos = { navController.navigate(Screen.MyBankPromos.route) })
+                onOpenPromos = { navController.navigate(Screen.MyBankPromos.route) },
+                onOpenNearby = { navController.navigate(Screen.Nearby.createRoute(it)) })
+        }
+        composable(route = Screen.Nearby.route, arguments = listOf(
+            navArgument("listId") { type = NavType.StringType }
+        )) { entry ->
+            val vm: com.sharedshoppinglists.app.presentation.nearby.NearbyViewModel = hiltViewModel()
+            com.sharedshoppinglists.app.presentation.nearby.NearbyScreen(viewModel = vm,
+                listId = entry.arguments?.getString("listId") ?: "", onBack = { navController.popBackStack() })
         }
     }
 }

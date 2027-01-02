@@ -47,6 +47,9 @@ Para compilar usá JDK 21 (AGP 9.5, Gradle 9.9). La URL del backend se puede cam
   marcadas "La tengo" (`ActivePromosStore`). Lo leen el Tour, Precios y el comparador manual.
   `PromoMigration` pasa una vez las Tarjetas, Afinidad y Medios de pago de versiones anteriores.
 - **Comparador manual** con tus precios cargados por súper; aplica la mejor promo del día con su tope.
+- **Cerca tuyo** (`api/cerca.py`, `POST /catalog/cerca/elegir` y `/catalog/cerca/totales`): precios de góndola
+  de la lista en las sucursales cercanas (SEPA / Precios Claros). El teléfono consulta SEPA directo porque
+  bloquea las IP de Koyeb; el backend elige envases y suma. Coto y Carrefour no informan a SEPA.
 - **Tour de compras** (`api/tour.py`, `POST /catalog/tour`): reparte la lista entre varios súper
   para aprovechar los topes de reintegro. Búsqueda local sobre subconjuntos de cadenas; los topes
   por súper son cóncavos y los **topes compartidos** (un solo tope para todas las cadenas, ej.
