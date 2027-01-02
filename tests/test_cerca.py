@@ -91,3 +91,12 @@ def test_endpoint_valida(monkeypatch):
     cerca._cache.clear()
     r = c.post("/catalog/cerca", json={"lat": -34.6, "lng": -58.4, "productos": [{"nombre": "leche"}]})
     assert r.status_code == 200 and r.json()["sucursales"][0]["cadena"] == "Supermercados DIA"
+
+
+def test_sepa_caido_no_es_sin_sucursales(monkeypatch):
+    import main
+    c = TestClient(main.app)
+    monkeypatch.setattr("api.routers.catalog.sepa_get", lambda path, params: None)
+    cerca._cache.clear()
+    r = c.post("/catalog/cerca", json={"lat": -34.6, "lng": -58.4, "productos": [{"nombre": "leche"}]})
+    assert r.status_code == 502 and "Precios Claros" in r.json()["detail"]

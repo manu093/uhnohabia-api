@@ -51,11 +51,19 @@ def es_super(bandera: str) -> bool:
     return bool(b) and not any(x in b for x in NO_SUPER)
 
 
+class SepaNoResponde(Exception):
+    """Precios Claros no contesto (caido o bloqueando): no es lo mismo que "no hay sucursales"."""
+
+
 def sucursales_cercanas(get: Getter, lat: float, lng: float, radio_km: float) -> list[dict]:
     """Las sucursales de supermercado mas cercanas, con pocas por cadena para que haya variedad."""
     vistas: dict = {}
     for offset in (0, 30, 60, 90):
-        data = get("/sucursales", {"lat": lat, "lng": lng, "limit": 30, "offset": offset}) or {}
+        data = get("/sucursales", {"lat": lat, "lng": lng, "limit": 30, "offset": offset})
+        if data is None:
+            if offset == 0:
+                raise SepaNoResponde()
+            break
         page = data.get("sucursales") or []
         for s in page:
             try:

@@ -509,7 +509,10 @@ def catalog_cerca(body: dict):
     for i, p in enumerate(productos):
         p.setdefault("key", str(i))
     radio = min(15.0, max(1.0, float(body.get("radio_km") or 5.0)))
-    return cerca.armar(sepa_get, lat, lng, productos, radio)
+    try:
+        return cerca.armar(sepa_get, lat, lng, productos, radio)
+    except cerca.SepaNoResponde:
+        raise HTTPException(502, "Precios Claros no está respondiendo. Probá de nuevo en un rato.")
 
 
 @router.post("/catalog/tour")

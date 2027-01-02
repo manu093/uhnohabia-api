@@ -65,6 +65,8 @@ def sepa_get(path: str, params: dict, timeout: float = 10) -> dict | None:
         r = requests.get(f"{SEPA_BASE_URL}{path}", params=params, headers=SEPA_HEADERS, timeout=timeout)
         if r.status_code in (200, 206):
             return r.json()
+        log.warning("SEPA %s respondio %s (%s): %s", path, r.status_code, r.headers.get("x-cache", ""),
+                    r.text[:120].replace("\n", " "))
     except (requests.RequestException, ValueError) as e:
-        log.debug("SEPA %s fallo: %s", path, e)
+        log.warning("SEPA %s fallo: %s", path, e)
     return None
