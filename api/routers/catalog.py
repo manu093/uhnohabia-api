@@ -489,6 +489,29 @@ class _NoRealtimeLookup(_DbLookup):
         return None
 
 
+@router.post("/catalog/cerca")
+def catalog_cerca(body: dict):
+    """Precios de gondola de la lista en las sucursales cercanas (SEPA). Ver api/cerca.py.
+    Body: lat, lng, productos [{key, nombre, cantidad, unidad}], radio_km (1 a 15, 5 por defecto)."""
+    from api import cerca
+
+    try:
+        lat, lng = float(body.get("lat")), float(body.get("lng"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Falta la ubicación")
+    if not (-56 <= lat <= -21 and -74 <= lng <= -53):
+        raise HTTPException(400, "Por ahora solo hay precios de sucursales de Argentina")
+    productos = [p for p in (body.get("productos") or []) if (p.get("nombre") or "").strip()]
+    if not productos:
+        raise HTTPException(400, "La lista está vacía")
+    if len(productos) > cerca.MAX_PRODUCTOS:
+        raise HTTPException(400, f"La lista es demasiado larga (máximo {cerca.MAX_PRODUCTOS} productos)")
+    for i, p in enumerate(productos):
+        p.setdefault("key", str(i))
+    radio = min(15.0, max(1.0, float(body.get("radio_km") or 5.0)))
+    return cerca.armar(sepa_get, lat, lng, productos, radio)
+
+
 @router.post("/catalog/tour")
 def catalog_tour(body: dict):
     """Reparte la lista entre varios supers para aprovechar los topes de descuento.
